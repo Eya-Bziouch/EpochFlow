@@ -1,6 +1,7 @@
 /**
  * États du dossier collaborateur.
- * Source : <machine_a_etats> du cadrage. Aucune évolution (E1 à E6) n'est incluse ici.
+ * Source : <machine_a_etats> du cadrage (9 états + FIN, point final technique).
+ * Seule évolution : REFUSE (refus du matériel par l'IT), décidée le 2026-12-04 [HYPOTHÈSE].
  */
 export const DossierState = {
   INITIALISE: 'INITIALISE',
@@ -13,6 +14,8 @@ export const DossierState = {
   RELANCES_ALERTES: 'RELANCES_ALERTES',
   COMPTE_CLOTURE: 'COMPTE_CLOTURE',
   FIN: 'FIN',
+  /** [HYPOTHÈSE] Évolution hors cadrage : refus motivé de l'IT. État final, visible du demandeur. */
+  REFUSE: 'REFUSE',
 } as const;
 
 export type DossierState = (typeof DossierState)[keyof typeof DossierState];
@@ -28,6 +31,8 @@ export const DossierEvent = {
   DEMANDE_SOUMISE: 'DEMANDE_SOUMISE',
   /** VERIFICATION_MATERIEL -> COMPTE_EN_CREATION : [matériel disponible] */
   MATERIEL_DISPONIBLE: 'MATERIEL_DISPONIBLE',
+  /** VERIFICATION_MATERIEL -> REFUSE : refus motivé de l'IT (motif obligatoire) [HYPOTHÈSE] */
+  MATERIEL_REFUSE: 'MATERIEL_REFUSE',
   /** VERIFICATION_MATERIEL -> EN_PAUSE : [matériel indisponible] / demande d'investissement */
   MATERIEL_INDISPONIBLE: 'MATERIEL_INDISPONIBLE',
   /** EN_PAUSE -> EN_PAUSE : [toujours manquant] / dossier suspendu */
