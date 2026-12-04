@@ -1,0 +1,29 @@
+{
+  "skipLink": "Skip to main content",
+  "app": {
+    "name": "Employee lifecycle",
+    "tagline": "Prototype"
+  },
+  "language": {
+    "label": "Language",
+    "fr": "Français",
+    "en": "English"
+  },
+  "home": {
+    "title": "Employee lifecycle",
+    "intro": "A single journey that keeps HR, IT and managers in sync, from the onboarding request to the GDPR-compliant account closure.",
+    "notice": "Development environment: no business feature is available yet.",
+    "statusTitle": "Statuses shown in the timeline",
+    "statusIntro": "Each case shows one of these statuses, with its owner and date."
+  },
+  "status": {
+    "ENVOYEE": "Submitted",
+    "EN_COURS": "In progress",
+    "EN_PAUSE": "On hold",
+    "VALIDEE": "Approved",
+    "CLOTUREE": "Closed"
+  },
+  "footer": {
+    "data": "Fictitious data only. Target hosting: European Union."
+  }
+}

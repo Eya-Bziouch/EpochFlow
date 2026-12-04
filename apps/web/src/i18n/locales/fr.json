@@ -1,0 +1,29 @@
+{
+  "skipLink": "Aller au contenu principal",
+  "app": {
+    "name": "Cycle de vie du collaborateur",
+    "tagline": "Prototype"
+  },
+  "language": {
+    "label": "Langue",
+    "fr": "Français",
+    "en": "English"
+  },
+  "home": {
+    "title": "Cycle de vie du collaborateur",
+    "intro": "Un parcours unique qui synchronise RH, IT et managers, de la demande d'arrivée jusqu'à la clôture RGPD du compte.",
+    "notice": "Environnement de développement : aucune fonctionnalité métier n'est encore disponible.",
+    "statusTitle": "Statuts affichés dans la timeline",
+    "statusIntro": "Chaque dossier affiche l'un de ces statuts, avec son responsable et sa date."
+  },
+  "status": {
+    "ENVOYEE": "Envoyée",
+    "EN_COURS": "En cours",
+    "EN_PAUSE": "En pause",
+    "VALIDEE": "Validée",
+    "CLOTUREE": "Clôturée"
+  },
+  "footer": {
+    "data": "Données fictives uniquement. Hébergement cible : Union européenne."
+  }
+}
