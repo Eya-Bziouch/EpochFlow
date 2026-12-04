@@ -19,5 +19,13 @@ export default defineConfig({
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
+    // Autorité OIDC du build de test : même origine que la SPA servie, jamais jointe
+    // (les tests simulent la session et interceptent /auth et /api, voir e2e/support/fake-api.ts).
+    // Les variables du processus priment sur le fichier .env racine (URL du Codespace).
+    env: {
+      VITE_KEYCLOAK_URL: `http://localhost:${PORT}/auth`,
+      VITE_API_URL: '/api',
+      VITE_OIDC_AUTHORITY: '',
+    },
   },
 });

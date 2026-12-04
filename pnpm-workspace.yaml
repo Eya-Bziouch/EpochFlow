@@ -10,3 +10,4 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - prettier@3.10.2
   - bullmq@6.7.12
+  - lucide-react@1.87.0
