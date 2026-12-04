@@ -42,4 +42,12 @@ describe('Keycloak : URLs publiées et audience', () => {
     expect(audience?.config['included.client.audience']).toBe('epochflow-api');
     expect(audience?.config['access.token.claim']).toBe('true');
   });
+
+  it("le relais Vite /auth rétablit l'origine publique (tunnel Codespaces, 403 « Invalid origin »)", () => {
+    const vite = readFileSync(path.join(repoRoot, 'apps/web/vite.config.ts'), 'utf8');
+    expect(vite).toMatch(/proxy\.on\('proxyReq'/);
+    expect(vite).toMatch(/proxyReq\.setHeader\('origin', webOrigin\)/);
+    // Seules les origines désignant notre propre hôte sont rétablies.
+    expect(vite).toMatch(/if \(!ownHosts\.has\(host\)\) return;/);
+  });
 });

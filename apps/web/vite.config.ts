@@ -21,13 +21,41 @@ function sameOriginProxy(mode: string): Record<string, ProxyOptions> {
   const env = loadEnv(mode, envDir, '');
   const apiPort = env.API_PORT ?? '3000';
   const keycloakPort = env.KEYCLOAK_PORT ?? '8080';
+  const webOrigin = (env.WEB_ORIGIN ?? 'http://localhost:5173').replace(/\/+$/, '');
+  const ownHosts = new Set([new URL(webOrigin).hostname, 'localhost', '127.0.0.1']);
+  let logged = false;
   return {
     '/api': {
       target: `http://localhost:${apiPort}`,
       rewrite: (p) => p.replace(/^\/api/, ''),
       xfwd: true,
     },
-    '/auth': { target: `http://localhost:${keycloakPort}`, xfwd: true },
+    '/auth': {
+      target: `http://localhost:${keycloakPort}`,
+      xfwd: true,
+      // Le tunnel de ports Codespaces modifie l'en-tête Origin des requêtes POST (schéma ou port).
+      // Keycloak refuse alors l'échange du code (403 « Invalid origin ») car l'origine ne figure
+      // plus parmi les web origins du client. La page étant servie par WEB_ORIGIN, on rétablit
+      // cette origine, uniquement si l'en-tête désigne déjà notre propre hôte.
+      configure: (proxy) => {
+        proxy.on('proxyReq', (proxyReq, req) => {
+          const origin = req.headers.origin;
+          if (!origin || origin === webOrigin) return;
+          let host: string;
+          try {
+            host = new URL(origin).hostname;
+          } catch {
+            return;
+          }
+          if (!ownHosts.has(host)) return;
+          proxyReq.setHeader('origin', webOrigin);
+          if (!logged) {
+            logged = true;
+            console.info(`[relais /auth] Origin « ${origin} » rétablie en « ${webOrigin} ».`);
+          }
+        });
+      },
+    },
   };
 }
 
