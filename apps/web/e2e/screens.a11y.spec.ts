@@ -65,6 +65,41 @@ const SCREENS: Screen[] = [
     },
   },
   {
+    name: 'mes demandes (manager)',
+    persona: 'manager',
+    open: async (page, api) => {
+      api.seed(DossierState.VERIFICATION_MATERIEL);
+      await page.goto('/mes-demandes');
+      await expect(page.getByRole('table')).toBeVisible();
+    },
+  },
+  {
+    name: 'activation du compte (IT, avec erreur)',
+    persona: 'it',
+    open: async (page, api) => {
+      await page.goto(`/dossiers/${api.seed(DossierState.COMPTE_EN_CREATION)}`);
+      await page.locator('form button[type="submit"]').click();
+      await expect(page.locator('[aria-invalid="true"]')).toBeVisible();
+    },
+  },
+  {
+    name: 'prise en main guidée (collaborateur)',
+    persona: 'collaborateur',
+    open: async (page, api) => {
+      await page.goto(`/dossiers/${api.seed(DossierState.ACTIF)}`);
+      await expect(page.getByRole('checkbox').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'notification de départ (RH, avec erreurs)',
+    persona: 'rh',
+    open: async (page, api) => {
+      await page.goto(`/dossiers/${api.seed(DossierState.ACTIF)}`);
+      await page.locator('form button[type="submit"]').click();
+      await expect(page.locator('[aria-invalid="true"]').first()).toBeVisible();
+    },
+  },
+  {
     name: 'page introuvable',
     persona: 'rh',
     open: async (page) => {

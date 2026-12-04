@@ -16,7 +16,7 @@ export class ApiError extends Error {
 export async function apiFetch<T>(
   path: string,
   token: string,
-  init: { method?: 'GET' | 'POST'; body?: unknown } = {},
+  init: { method?: 'GET' | 'POST' | 'PUT'; body?: unknown } = {},
 ): Promise<T> {
   let res: Response;
   try {

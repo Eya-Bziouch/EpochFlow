@@ -26,6 +26,8 @@ export default defineConfig({
       VITE_KEYCLOAK_URL: `http://localhost:${PORT}/auth`,
       VITE_API_URL: '/api',
       VITE_OIDC_AUTHORITY: '',
+      // Suivi en temps réel : actualisation rapide pour des tests courts.
+      VITE_POLL_INTERVAL_MS: '500',
     },
   },
 });

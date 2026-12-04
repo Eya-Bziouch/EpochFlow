@@ -13,7 +13,8 @@
     "home": "Accueil EpochFlow",
     "label": "Navigation principale",
     "dossiers": "Dossiers",
-    "newRequest": "Nouvelle demande"
+    "newRequest": "Nouvelle demande",
+    "mine": "Mes demandes"
   },
   "auth": {
     "login": "Se connecter",
@@ -110,7 +111,8 @@
       "step": "Étape",
       "owner": "Responsable",
       "lastAction": "Dernière action"
-    }
+    },
+    "statusChanged": "Dossier {{reference}} : statut mis à jour, {{status}}."
   },
   "dossier": {
     "title": "Dossier {{reference}}",
@@ -128,7 +130,10 @@
       "equipmentNeeds": "Besoins en matériel",
       "step": "Étape",
       "owner": "Responsable actuel",
-      "lastAction": "Dernière action"
+      "lastAction": "Dernière action",
+      "accountEmail": "Compte professionnel",
+      "departureDate": "Échéance de départ",
+      "retention": "Rétention des données"
     },
     "actionTitle": "Maintenant : action attendue",
     "waitingFor": "Aucune action n'est attendue de votre part. Responsable actuel : {{owner}}.",
@@ -180,7 +185,9 @@
     "unknownManager": "Veuillez choisir un manager dans la liste.",
     "notAllowed": "Ce champ n'est pas attendu pour cette action.",
     "decisionRequired": "Veuillez choisir une décision.",
-    "reasonRequired": "Le motif est obligatoire en cas de refus."
+    "reasonRequired": "Le motif est obligatoire en cas de refus.",
+    "notFuture": "La date doit être postérieure à aujourd’hui.",
+    "retentionRequired": "Veuillez choisir un niveau de rétention."
   },
   "decision": {
     "legend": "Décision sur le matériel",
@@ -274,6 +281,78 @@
       "action": "Archiver",
       "help": "",
       "done": "Archivage sécurisé terminé, RH informées"
+    },
+    "RECAPITULATIF_ENVOYE": {
+      "done": "Récapitulatif envoyé au collaborateur, au manager et aux RH"
+    },
+    "RAPPEL_ENVOYE": {
+      "done": "Rappel de départ envoyé à l’IT et au manager"
+    },
+    "DONNEES_PURGEES": {
+      "done": "Données personnelles purgées (fin de rétention)"
+    }
+  },
+  "mine": {
+    "title": "Mes demandes",
+    "intro": "Les dossiers qui vous concernent : statut, étape, responsable et date de la dernière action.",
+    "live": "Mise à jour automatique, sans recharger la page."
+  },
+  "activation": {
+    "help": "Indiquez l'adresse professionnelle du compte créé. Un récapitulatif sera envoyé au collaborateur, au manager et aux RH (sans aucun secret).",
+    "accountEmail": "Adresse professionnelle du compte",
+    "accountEmailHint": "Par exemple : prenom.nom@example.com."
+  },
+  "departure": {
+    "help": "Le compte sera fermé à l’échéance. Un rappel est envoyé à l’IT et au manager avant la fermeture.",
+    "date": "Échéance de départ",
+    "dateHint": "Date future obligatoire.",
+    "retention": "Rétention des données après clôture"
+  },
+  "retention": {
+    "STANDARD": {
+      "label": "Standard",
+      "description": "Durée par défaut (1 an, à valider par le DPO)."
+    },
+    "LONGUE": {
+      "label": "Longue",
+      "description": "Obligation légale ou litige en cours (5 ans, à valider par le DPO)."
+    }
+  },
+  "onboarding": {
+    "title": "Prise en main guidée",
+    "introCollaborator": "Cochez chaque étape terminée. Votre progression est enregistrée : vous pouvez reprendre à tout moment.",
+    "introOther": "Progression de la prise en main du collaborateur (consultation seule).",
+    "progress": "{{done}} étape(s) terminée(s) sur {{total}}",
+    "step": {
+      "COMPTE": {
+        "label": "Se connecter à son compte",
+        "description": "Première connexion avec l'authentification unique de l'entreprise."
+      },
+      "MATERIEL": {
+        "label": "Récupérer son matériel",
+        "description": "Ordinateur et accessoires remis par l’IT."
+      },
+      "OUTILS": {
+        "label": "Découvrir les outils",
+        "description": "Messagerie, agenda et espace documentaire."
+      },
+      "EQUIPE": {
+        "label": "Rencontrer son équipe",
+        "description": "Entretien d’accueil avec le manager."
+      },
+      "SECURITE": {
+        "label": "Suivre la formation sécurité",
+        "description": "Règles de sécurité informatique et RGPD."
+      }
+    }
+  },
+  "horizon": {
+    "title": "Horizon : actions programmées",
+    "intro": "Le Système exécutera ces actions à la date prévue et les inscrira au journal.",
+    "job": {
+      "RAPPEL": "Rappel à l’IT et au manager",
+      "ECHEANCE": "Échéance de départ",
+      "PURGE": "Purge des données personnelles"
     }
   }
 }

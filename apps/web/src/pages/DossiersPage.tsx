@@ -1,8 +1,8 @@
 import { Plus } from 'lucide-react';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Role } from '@epochflow/shared';
+import { Role, type DossierSummary } from '@epochflow/shared';
 import { dossiersApi } from '@/api/dossiers';
 import { useAuth } from '@/auth/AuthContext';
 import { EmptyState, ErrorState, Loading } from '@/components/States';
@@ -10,27 +10,63 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { countryName, formatDate, formatDateTime } from '@/lib/format';
 import { useAsync } from '@/lib/useAsync';
+import { useAnnounce } from '@/lib/announce';
 import { usePageHeading } from '@/lib/usePageHeading';
+import { usePolling } from '@/lib/usePolling';
 
-/** Liste des dossiers visibles selon le rôle. Tableau navigable au clavier, défilable sur mobile. */
-export function DossiersPage() {
+/**
+ * Liste des dossiers visibles selon le rôle, ou « Mes demandes » (`mine`) : dossiers créés par
+ * l'utilisateur, qui le concernent ou dont il est le manager. Suivi en temps réel (élément 2) :
+ * actualisation sans rechargement, changements de statut annoncés (aria-live).
+ */
+export function DossiersPage({ mine = false }: { mine?: boolean }) {
   const { t, i18n } = useTranslation();
   const { getAccessToken, hasRole } = useAuth();
+  const announce = useAnnounce();
   const heading = usePageHeading();
-  const load = useCallback(async () => dossiersApi.list(await getAccessToken()), [getAccessToken]);
+  const load = useCallback(
+    async () => dossiersApi.list(await getAccessToken(), mine),
+    [getAccessToken, mine],
+  );
   const dossiers = useAsync(load);
   const locale = i18n.resolvedLanguage ?? 'fr';
+
+  const known = useRef<DossierSummary[] | null>(null);
+  useEffect(() => {
+    if (dossiers.status === 'ready') known.current = dossiers.data;
+  });
+  const { setData } = dossiers;
+  const refresh = useCallback(async () => {
+    try {
+      const fresh = await load();
+      const before = new Map((known.current ?? []).map((d) => [d.id, d.status]));
+      const changed = fresh.filter((d) => before.has(d.id) && before.get(d.id) !== d.status);
+      for (const d of changed) {
+        announce(
+          t('dossiers.statusChanged', {
+            reference: d.reference,
+            status: t(`status.${d.status}`),
+          }),
+        );
+      }
+      if (JSON.stringify(fresh) !== JSON.stringify(known.current)) setData(fresh);
+    } catch {
+      // Erreur passagère : la prochaine actualisation réessaiera.
+    }
+  }, [announce, load, setData, t]);
+  usePolling(refresh, dossiers.status === 'ready');
 
   return (
     <section aria-labelledby="dossiers-title" className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <h1 id="dossiers-title" ref={heading} tabIndex={-1} className="text-2xl font-bold">
-            {t('dossiers.title')}
+            {t(mine ? 'mine.title' : 'dossiers.title')}
           </h1>
           <p className="text-graphite">
-            {t(hasRole(Role.IT) ? 'dossiers.introIt' : 'dossiers.intro')}
+            {mine ? t('mine.intro') : t(hasRole(Role.IT) ? 'dossiers.introIt' : 'dossiers.intro')}
           </p>
+          <p className="text-sm text-graphite">{t('mine.live')}</p>
         </div>
         {hasRole(Role.RH) && (
           <Button asChild>

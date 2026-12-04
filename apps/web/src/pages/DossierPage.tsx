@@ -1,10 +1,13 @@
-import { ArrowLeft, CirclePause, CircleX } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { ArrowLeft, CalendarClock, CirclePause, CircleX } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   DECISION_EVENTS,
+  DossierEvent as Ev,
   DossierState,
+  Role,
+  type OnboardingStep,
   type DossierEvent,
   type DossierDetail,
   type TransitionInput,
@@ -20,15 +23,20 @@ import { Button } from '@/components/ui/button';
 import { countryName, formatDate, formatDateTime } from '@/lib/format';
 import { useAsync } from '@/lib/useAsync';
 import { usePageHeading } from '@/lib/usePageHeading';
+import { usePolling } from '@/lib/usePolling';
 import { DecisionForm } from './DecisionForm';
+import { ActivationForm, DepartureForm } from './LifecycleForms';
+import { OnboardingPanel } from './OnboardingPanel';
 
 const DECISION_SET = new Set<DossierEvent>(Object.values(DECISION_EVENTS));
+/** Événements qui demandent une saisie : formulaire dédié plutôt qu'un simple bouton. */
+const FORM_EVENTS = new Set<DossierEvent>([Ev.COMPTE_ACTIVE, Ev.DEPART_NOTIFIE]);
 
 /** Détail d'un dossier : informations, action attendue (selon les droits), journal d'audit. */
 export function DossierPage() {
   const { id = '' } = useParams();
   const { t, i18n } = useTranslation();
-  const { getAccessToken } = useAuth();
+  const { getAccessToken, hasRole } = useAuth();
   const announce = useAnnounce();
   const location = useLocation();
   const flash = (location.state as { flash?: string } | null)?.flash;
@@ -42,6 +50,44 @@ export function DossierPage() {
   );
   const dossier = useAsync(load);
   const heading = usePageHeading(dossier.status);
+
+  // Suivi en temps réel (élément 2) : un changement fait par un autre acteur est affiché sans
+  // rechargement et annoncé au lecteur d'écran.
+  const current = useRef<DossierDetail | null>(null);
+  useEffect(() => {
+    if (dossier.status === 'ready') current.current = dossier.data;
+  });
+  const { setData } = dossier;
+  const refresh = useCallback(async () => {
+    try {
+      const fresh = await dossiersApi.get(await getAccessToken(), id);
+      const before = current.current;
+      if (before && before.status !== fresh.status) {
+        announce(t('dossier.statusChanged', { status: t(`status.${fresh.status}`) }));
+      }
+      if (
+        !before ||
+        before.lastActionAt !== fresh.lastActionAt ||
+        before.audit.length !== fresh.audit.length
+      ) {
+        setData(fresh);
+      }
+    } catch {
+      // Erreur passagère : la prochaine actualisation réessaiera.
+    }
+  }, [announce, getAccessToken, id, setData, t]);
+  usePolling(refresh, dossier.status === 'ready' && !busy);
+
+  const toggleOnboarding = useCallback(
+    async (step: OnboardingStep, done: boolean) => {
+      try {
+        setData(await dossiersApi.onboarding(await getAccessToken(), id, step, done));
+      } catch (error) {
+        setActionError(error);
+      }
+    },
+    [getAccessToken, id, setData],
+  );
 
   const apply = useCallback(
     async (input: TransitionInput) => {
@@ -84,7 +130,8 @@ export function DossierPage() {
 
   const d: DossierDetail = dossier.data;
   const decisionAllowed = d.allowedEvents.some((e) => DECISION_SET.has(e));
-  const simpleActions = d.allowedEvents.filter((e) => !DECISION_SET.has(e));
+  const simpleActions = d.allowedEvents.filter((e) => !DECISION_SET.has(e) && !FORM_EVENTS.has(e));
+  const backTo = hasRole(Role.RH) || hasRole(Role.IT) ? '/dossiers' : '/mes-demandes';
 
   const facts: Array<[string, string]> = [
     ['collaborator', d.collaboratorName],
@@ -97,12 +144,19 @@ export function DossierPage() {
     ['step', t(`step.${d.step}`)],
     ['owner', d.owner ? t(`role.${d.owner}`) : t('dossier.noOwner')],
     ['lastAction', formatDateTime(d.lastActionAt, locale)],
+    ...(d.accountEmail ? [['accountEmail', d.accountEmail] as [string, string]] : []),
+    ...(d.departureDate
+      ? [['departureDate', formatDate(d.departureDate, locale)] as [string, string]]
+      : []),
+    ...(d.retentionLevel
+      ? [['retention', t(`retention.${d.retentionLevel}.label`)] as [string, string]]
+      : []),
   ];
 
   return (
     <article aria-labelledby="dossier-title" className="space-y-6">
       <Link
-        to="/dossiers"
+        to={backTo}
         className="inline-flex items-center gap-1.5 text-sm font-medium text-action underline underline-offset-4"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
@@ -210,10 +264,37 @@ export function DossierPage() {
                 </div>
               ))}
               {decisionAllowed && <DecisionForm submit={apply} />}
+              {d.allowedEvents.includes(Ev.COMPTE_ACTIVE) && <ActivationForm submit={apply} />}
+              {d.allowedEvents.includes(Ev.DEPART_NOTIFIE) && <DepartureForm submit={apply} />}
             </div>
           )}
         </section>
       </div>
+
+      {d.onboarding && <OnboardingPanel dossier={d} toggle={toggleOnboarding} />}
+
+      {d.scheduled.length > 0 && (
+        <section
+          aria-labelledby="horizon-title"
+          className="rounded-lg border border-horizon bg-horizon-clair p-6"
+        >
+          <h2 id="horizon-title" className="text-lg font-semibold text-fondation">
+            {t('horizon.title')}
+          </h2>
+          <p className="mb-3 text-sm text-encre">{t('horizon.intro')}</p>
+          <ul className="space-y-2">
+            {d.scheduled.map((item) => (
+              <li key={item.job} className="flex items-center gap-2 text-encre">
+                <CalendarClock aria-hidden="true" className="size-4 shrink-0" />
+                <span className="font-medium">{t(`horizon.job.${item.job}`)}</span>
+                <span>
+                  : <time dateTime={item.at}>{formatDate(item.at, locale)}</time>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section aria-labelledby="audit-title" className="rounded-lg border bg-white p-6">
         <h2 id="audit-title" className="text-lg font-semibold text-graphite">

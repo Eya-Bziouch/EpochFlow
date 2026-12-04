@@ -46,9 +46,14 @@ export function AppShell() {
 
           {canSeeDossiers && (
             <nav aria-label={t('nav.label')} className="flex flex-wrap gap-1">
-              <NavLink to="/dossiers" end className={navClass}>
-                {t('nav.dossiers')}
+              <NavLink to="/mes-demandes" className={navClass}>
+                {t('nav.mine')}
               </NavLink>
+              {(hasRole(Role.RH) || hasRole(Role.IT)) && (
+                <NavLink to="/dossiers" end className={navClass}>
+                  {t('nav.dossiers')}
+                </NavLink>
+              )}
               {hasRole(Role.RH) && (
                 <NavLink to="/dossiers/nouveau" className={navClass}>
                   {t('nav.newRequest')}

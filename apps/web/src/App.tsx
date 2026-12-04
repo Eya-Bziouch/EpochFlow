@@ -39,8 +39,16 @@ export function App() {
         <Route
           path="dossiers"
           element={
-            <Protected roles={DOSSIER_ROLES}>
+            <Protected roles={[Role.RH, Role.IT]}>
               <DossiersPage />
+            </Protected>
+          }
+        />
+        <Route
+          path="mes-demandes"
+          element={
+            <Protected roles={DOSSIER_ROLES}>
+              <DossiersPage mine />
             </Protected>
           }
         />

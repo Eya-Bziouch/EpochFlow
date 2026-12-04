@@ -2,6 +2,7 @@ import type {
   CreateDossierInput,
   DossierDetail,
   DossierSummary,
+  OnboardingStep,
   PersonRef,
   TransitionInput,
 } from '@epochflow/shared';
@@ -15,5 +16,10 @@ export const dossiersApi = {
     apiFetch<DossierDetail>('/dossiers', token, { method: 'POST', body: input }),
   transition: (token: string, id: string, input: TransitionInput) =>
     apiFetch<DossierDetail>(`/dossiers/${id}/transitions`, token, { method: 'POST', body: input }),
+  onboarding: (token: string, id: string, step: OnboardingStep, done: boolean) =>
+    apiFetch<DossierDetail>(`/dossiers/${id}/onboarding/${step}`, token, {
+      method: 'PUT',
+      body: { done },
+    }),
   managers: (token: string) => apiFetch<PersonRef[]>('/dossiers/managers', token),
 };

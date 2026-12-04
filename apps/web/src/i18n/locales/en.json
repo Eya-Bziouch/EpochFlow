@@ -13,7 +13,8 @@
     "home": "EpochFlow home",
     "label": "Main navigation",
     "dossiers": "Files",
-    "newRequest": "New request"
+    "newRequest": "New request",
+    "mine": "My requests"
   },
   "auth": {
     "login": "Sign in",
@@ -110,7 +111,8 @@
       "step": "Step",
       "owner": "Owner",
       "lastAction": "Last action"
-    }
+    },
+    "statusChanged": "Record {{reference}}: status updated, {{status}}."
   },
   "dossier": {
     "title": "File {{reference}}",
@@ -128,7 +130,10 @@
       "equipmentNeeds": "Hardware needs",
       "step": "Step",
       "owner": "Current owner",
-      "lastAction": "Last action"
+      "lastAction": "Last action",
+      "accountEmail": "Work account",
+      "departureDate": "Departure deadline",
+      "retention": "Data retention"
     },
     "actionTitle": "Now: expected action",
     "waitingFor": "No action is expected from you. Current owner: {{owner}}.",
@@ -180,7 +185,9 @@
     "unknownManager": "Please choose a manager from the list.",
     "notAllowed": "This field is not expected for this action.",
     "decisionRequired": "Please choose a decision.",
-    "reasonRequired": "A reason is required for a rejection."
+    "reasonRequired": "A reason is required for a rejection.",
+    "notFuture": "The date must be later than today.",
+    "retentionRequired": "Please choose a retention level."
   },
   "decision": {
     "legend": "Hardware decision",
@@ -274,6 +281,78 @@
       "action": "Archive",
       "help": "",
       "done": "Secure archiving completed, HR informed"
+    },
+    "RECAPITULATIF_ENVOYE": {
+      "done": "Summary sent to the employee, the manager and HR"
+    },
+    "RAPPEL_ENVOYE": {
+      "done": "Departure reminder sent to IT and the manager"
+    },
+    "DONNEES_PURGEES": {
+      "done": "Personal data purged (end of retention)"
+    }
+  },
+  "mine": {
+    "title": "My requests",
+    "intro": "Records that concern you: status, step, owner and date of the last action.",
+    "live": "Updates automatically, without reloading the page."
+  },
+  "activation": {
+    "help": "Enter the work address of the account created. A summary will be sent to the employee, the manager and HR (no secret included).",
+    "accountEmail": "Work address of the account",
+    "accountEmailHint": "For example: firstname.lastname@example.com."
+  },
+  "departure": {
+    "help": "The account will be closed on the deadline. IT and the manager receive a reminder before closure.",
+    "date": "Departure deadline",
+    "dateHint": "A future date is required.",
+    "retention": "Data retention after closure"
+  },
+  "retention": {
+    "STANDARD": {
+      "label": "Standard",
+      "description": "Default period (1 year, to be validated by the DPO)."
+    },
+    "LONGUE": {
+      "label": "Long",
+      "description": "Legal obligation or ongoing dispute (5 years, to be validated by the DPO)."
+    }
+  },
+  "onboarding": {
+    "title": "Guided onboarding",
+    "introCollaborator": "Tick each step once done. Your progress is saved: you can resume at any time.",
+    "introOther": "Employee's onboarding progress (read only).",
+    "progress": "{{done}} of {{total}} step(s) completed",
+    "step": {
+      "COMPTE": {
+        "label": "Sign in to your account",
+        "description": "First sign-in with the company single sign-on."
+      },
+      "MATERIEL": {
+        "label": "Collect your equipment",
+        "description": "Computer and accessories handed over by IT."
+      },
+      "OUTILS": {
+        "label": "Discover the tools",
+        "description": "E-mail, calendar and document space."
+      },
+      "EQUIPE": {
+        "label": "Meet your team",
+        "description": "Welcome meeting with your manager."
+      },
+      "SECURITE": {
+        "label": "Take the security training",
+        "description": "IT security and GDPR rules."
+      }
+    }
+  },
+  "horizon": {
+    "title": "Horizon: scheduled actions",
+    "intro": "The System will run these actions on the planned date and record them in the log.",
+    "job": {
+      "RAPPEL": "Reminder to IT and the manager",
+      "ECHEANCE": "Departure deadline",
+      "PURGE": "Personal data purge"
     }
   }
 }

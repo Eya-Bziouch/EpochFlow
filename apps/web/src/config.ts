@@ -14,6 +14,8 @@ const realm = env.VITE_KEYCLOAK_REALM ?? 'epochflow';
 
 export const config = {
   apiUrl: trimSlash(env.VITE_API_URL ?? '/api'),
+  /** [HYPOTHÈSE] Intervalle d'actualisation du suivi en temps réel (5 s). */
+  pollIntervalMs: Number(env.VITE_POLL_INTERVAL_MS) > 0 ? Number(env.VITE_POLL_INTERVAL_MS) : 5000,
   oidc: {
     authority: trimSlash(env.VITE_OIDC_AUTHORITY || `${keycloakUrl}/realms/${realm}`),
     clientId: env.VITE_OIDC_CLIENT_ID || env.VITE_KEYCLOAK_CLIENT_ID || 'epochflow-web',

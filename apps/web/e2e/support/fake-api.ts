@@ -7,7 +7,11 @@ import {
   type DossierDetail,
   type MeResponse,
   type PersonRef,
+  ALL_ONBOARDING_STEPS,
+  type OnboardingStep,
   REASON_REQUIRED_EVENTS,
+  type RetentionLevel,
+  ScheduledJob,
   Role,
   SEPARATION_OF_DUTIES_EVENTS,
   STATE_OWNER,
@@ -44,16 +48,38 @@ export const PEOPLE = {
     email: 'manager@example.com',
     roles: [Role.MANAGER],
   },
+  collaborateur: {
+    id: '00000000-0000-4000-8000-000000000004',
+    displayName: 'Lina Haddad',
+    email: 'lina@example.com',
+    roles: [Role.COLLABORATEUR],
+  },
 } satisfies Record<string, MeResponse>;
 
 export type Persona = keyof typeof PEOPLE;
 
 const DOSSIER_ID = '11111111-1111-4111-8111-111111111111';
 
-interface StoredDossier extends Omit<
+interface StoredDossier extends Pick<
   DossierDetail,
-  'allowedEvents' | 'status' | 'step' | 'owner' | 'lastReason'
+  | 'id'
+  | 'reference'
+  | 'state'
+  | 'collaboratorName'
+  | 'jobTitle'
+  | 'countryCode'
+  | 'startDate'
+  | 'createdBy'
+  | 'manager'
+  | 'lastActionAt'
+  | 'createdAt'
+  | 'equipmentNeeds'
+  | 'audit'
 > {
+  accountEmail?: string;
+  departureDate?: string;
+  retentionLevel?: RetentionLevel;
+  onboardingDone?: Set<OnboardingStep>;
   createdById: string;
 }
 
@@ -119,6 +145,15 @@ export class FakeApi {
         [DossierState.VERIFICATION_MATERIEL]: [DossierEvent.DEMANDE_SOUMISE],
         [DossierState.EN_PAUSE]: [DossierEvent.DEMANDE_SOUMISE, DossierEvent.MATERIEL_INDISPONIBLE],
         [DossierState.REFUSE]: [DossierEvent.DEMANDE_SOUMISE, DossierEvent.MATERIEL_REFUSE],
+        [DossierState.COMPTE_EN_CREATION]: [
+          DossierEvent.DEMANDE_SOUMISE,
+          DossierEvent.MATERIEL_DISPONIBLE,
+        ],
+        [DossierState.ACTIF]: [
+          DossierEvent.DEMANDE_SOUMISE,
+          DossierEvent.MATERIEL_DISPONIBLE,
+          DossierEvent.COMPTE_ACTIVE,
+        ],
       };
       for (const event of path[state] ?? []) {
         const to = nextState(dossier.state, event);
@@ -127,15 +162,38 @@ export class FakeApi {
         dossier.state = to;
       }
     }
+    if (state === DossierState.ACTIF) {
+      dossier.accountEmail = PEOPLE.collaborateur.email;
+      dossier.onboardingDone = new Set();
+    }
     dossier.audit.reverse();
     this.dossiers.set(dossier.id, dossier);
     return dossier.id;
   }
 
   private detail(d: StoredDossier): DossierDetail {
-    const { createdById, ...rest } = d;
+    const { createdById, onboardingDone, accountEmail, departureDate, retentionLevel, ...rest } = d;
+    const isCollaborator =
+      this.me.roles.includes(Role.COLLABORATEUR) && accountEmail === this.me.email;
     return {
       ...rest,
+      accountEmail: accountEmail ?? null,
+      departureDate: departureDate ?? null,
+      retentionLevel: retentionLevel ?? null,
+      onboarding: onboardingDone
+        ? ALL_ONBOARDING_STEPS.map((step) => ({
+            step,
+            completedAt: onboardingDone.has(step) ? '2026-12-04T09:00:00.000Z' : null,
+          }))
+        : null,
+      canEditOnboarding: d.state === DossierState.ACTIF && isCollaborator,
+      scheduled:
+        d.state === DossierState.BOITE_MAIL_SURVEILLEE && departureDate
+          ? [
+              { job: ScheduledJob.RAPPEL, at: `${departureDate}T00:00:00.000Z` },
+              { job: ScheduledJob.ECHEANCE, at: `${departureDate}T00:00:00.000Z` },
+            ]
+          : [],
       status: toDisplayStatus(d.state),
       step: STATE_STEP[d.state],
       owner: STATE_OWNER[d.state],
@@ -146,6 +204,16 @@ export class FakeApi {
           !(SEPARATION_OF_DUTIES_EVENTS.includes(event) && createdById === this.me.id),
       ),
     };
+  }
+
+  /** Simule l'action d'un AUTRE acteur (suivi en temps réel : la page doit se mettre à jour). */
+  remote(event: DossierEvent, id = DOSSIER_ID): void {
+    const dossier = this.dossiers.get(id);
+    if (!dossier) throw new Error('Dossier absent');
+    const to = nextState(dossier.state, event);
+    dossier.audit.unshift(entry(dossier, event, PEOPLE.it, Role.IT, to, null));
+    dossier.state = to;
+    dossier.lastActionAt = new Date().toISOString();
   }
 
   async install(page: Page): Promise<void> {
@@ -196,11 +264,19 @@ export class FakeApi {
       this.dossiers.set(dossier.id, dossier);
       return json(201, this.detail(dossier));
     }
-    const match = /^\/dossiers\/([^/]+)(\/transitions)?$/.exec(path);
+    const match = /^\/dossiers\/([^/]+)(\/transitions|\/onboarding\/[A-Z]+)?$/.exec(path);
     const dossier = match?.[1] ? this.dossiers.get(match[1]) : undefined;
     if (!match || !dossier) return json(404, { statusCode: 404 });
     if (method === 'GET' && !match[2]) return json(200, this.detail(dossier));
-    if (method === 'POST' && match[2]) {
+    const onboarding = /^\/dossiers\/[^/]+\/onboarding\/([A-Z]+)$/.exec(path);
+    if (method === 'PUT' && onboarding?.[1] && dossier.onboardingDone) {
+      const step = onboarding[1] as OnboardingStep;
+      const { done } = request.postDataJSON() as { done: boolean };
+      if (done) dossier.onboardingDone.add(step);
+      else dossier.onboardingDone.delete(step);
+      return json(200, this.detail(dossier));
+    }
+    if (method === 'POST' && match[2] === '/transitions') {
       const body = request.postDataJSON() as TransitionInput;
       this.transitions.push(body);
       if (this.conflictOnNextTransition || !isTransitionAllowed(dossier.state, body.event)) {
@@ -216,11 +292,22 @@ export class FakeApi {
           errors: { reason: 'required' },
         });
       }
+      if (body.event === DossierEvent.COMPTE_ACTIVE) {
+        dossier.accountEmail = body.accountEmail;
+        dossier.onboardingDone = new Set();
+      }
+      if (body.event === DossierEvent.DEPART_NOTIFIE) {
+        dossier.departureDate = body.departureDate;
+        dossier.retentionLevel = body.retentionLevel;
+      }
       const to = nextState(dossier.state, body.event);
       const role = this.me.roles[0] ?? Role.IT;
       dossier.audit.unshift(entry(dossier, body.event, this.me, role, to, body.reason ?? null));
       dossier.state = to;
       dossier.lastActionAt = new Date().toISOString();
+      // Le Système planifie aussitôt le départ (comme l'API réelle).
+      if (to === DossierState.DESACTIVATION_ARCHIVAGE)
+        this.remote(DossierEvent.PLANIFICATION_EFFECTUEE, dossier.id);
       return json(200, this.detail(dossier));
     }
     return json(404, { statusCode: 404 });

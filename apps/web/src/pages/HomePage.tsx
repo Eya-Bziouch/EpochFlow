@@ -26,7 +26,7 @@ export function HomePage() {
         <p className="text-lg text-encre">{t('home.intro')}</p>
         {state.status === 'authenticated' ? (
           <Button asChild size="lg">
-            <Link to="/dossiers">{t('home.openDossiers')}</Link>
+            <Link to="/mes-demandes">{t('home.openDossiers')}</Link>
           </Button>
         ) : (
           state.status !== 'loading' &&
