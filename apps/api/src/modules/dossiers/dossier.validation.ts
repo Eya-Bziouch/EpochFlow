@@ -1,6 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import {
+  ALL_RETENTION_LEVELS,
   COUNTRY_TIMEZONES,
+  EVENT_REQUIRED_FIELDS,
+  type DossierEvent,
+  type RetentionLevel,
   isCountryCode,
   type CreateDossierInput,
   type ValidationCode,
@@ -86,4 +90,54 @@ export function validationError(errors: Record<string, ValidationCode>): BadRequ
     errors,
   };
   return new BadRequestException(body);
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EXTRA_FIELDS = ['accountEmail', 'departureDate', 'retentionLevel'] as const;
+
+export interface TransitionFields {
+  accountEmail?: string;
+  departureDate?: string;
+  retentionLevel?: RetentionLevel;
+}
+
+/**
+ * Champs propres à certains événements (éléments 3 et 4) : adresse du compte à l'activation,
+ * échéance FUTURE (dans le fuseau du pays) et rétention au départ. 400 avec un code par champ.
+ */
+export function validateTransitionFields(
+  event: DossierEvent,
+  raw: Record<string, unknown>,
+  countryCode: string,
+  now: Date = new Date(),
+): TransitionFields {
+  const required: readonly string[] = EVENT_REQUIRED_FIELDS[event] ?? [];
+  const errors: Record<string, ValidationCode> = {};
+  const out: TransitionFields = {};
+  for (const field of EXTRA_FIELDS) {
+    const value = text(raw[field]);
+    if (!required.includes(field)) {
+      if (raw[field] !== undefined && raw[field] !== null && raw[field] !== '') {
+        errors[field] = 'notAllowed';
+      }
+      continue;
+    }
+    if (!value) {
+      errors[field] = 'required';
+    } else if (field === 'accountEmail') {
+      if (value.length > 254 || !EMAIL.test(value)) errors[field] = 'invalid';
+      else out.accountEmail = value.toLowerCase();
+    } else if (field === 'departureDate') {
+      const timeZone = isCountryCode(countryCode) ? COUNTRY_TIMEZONES[countryCode] : 'UTC';
+      if (!isRealDate(value)) errors[field] = 'invalid';
+      else if (value <= todayIn(timeZone, now)) errors[field] = 'notFuture';
+      else out.departureDate = value;
+    } else if (!(ALL_RETENTION_LEVELS as readonly string[]).includes(value)) {
+      errors[field] = 'invalid';
+    } else {
+      out.retentionLevel = value as RetentionLevel;
+    }
+  }
+  if (Object.keys(errors).length > 0) throw validationError(errors);
+  return out;
 }

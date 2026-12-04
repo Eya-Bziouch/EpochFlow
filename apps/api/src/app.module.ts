@@ -22,6 +22,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     BullModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<AppEnv, true>) => ({
+        prefix: config.get('QUEUE_PREFIX', { infer: true }),
         connection: {
           host: config.get('REDIS_HOST', { infer: true }),
           port: config.get('REDIS_PORT', { infer: true }),

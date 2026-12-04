@@ -3,6 +3,10 @@ import { Test } from '@nestjs/testing';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair, type CryptoKey } from 'jose';
 import type { Role } from '@epochflow/shared';
 import { JWKS_KEY_RESOLVER } from '../../src/modules/auth/auth.constants.js';
+import {
+  MAIL_TRANSPORT,
+  type MailTransport,
+} from '../../src/modules/notifications/mail.service.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { e2eDatabaseUrl } from './test-env.js';
 
@@ -22,8 +26,12 @@ export interface TestApp {
   ): Promise<string>;
   /** Jeton signé par une AUTRE clé : sa signature doit être refusée. */
   forgedToken(identity: TestIdentity): Promise<string>;
+  /** E-mails « envoyés » (enregistrés au lieu de partir vers SMTP). */
+  mails: SentMail[];
   close(): Promise<void>;
 }
+
+export type SentMail = Parameters<MailTransport['sendMail']>[0];
 
 const KID = 'test-key';
 
@@ -55,6 +63,15 @@ export async function createTestApp(): Promise<TestApp> {
   process.env.DATABASE_URL = e2eDatabaseUrl();
   process.env.OIDC_ISSUER = 'http://issuer.test/realms/epochflow';
   process.env.OIDC_AUDIENCE = 'epochflow-api';
+  // Files BullMQ séparées de celles du développement (même Redis).
+  process.env.QUEUE_PREFIX = 'epochflow-test';
+  const mails: SentMail[] = [];
+  const recorder: MailTransport = {
+    sendMail: (message) => {
+      mails.push(message);
+      return Promise.resolve();
+    },
+  };
 
   const { publicKey, privateKey } = await generateKeyPair('RS256');
   const { privateKey: otherKey } = await generateKeyPair('RS256');
@@ -66,6 +83,8 @@ export async function createTestApp(): Promise<TestApp> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(JWKS_KEY_RESOLVER)
     .useValue(createLocalJWKSet({ keys: [jwk] }))
+    .overrideProvider(MAIL_TRANSPORT)
+    .useValue(recorder)
     .compile();
   const app = moduleRef.createNestApplication();
   await app.init();
@@ -77,6 +96,7 @@ export async function createTestApp(): Promise<TestApp> {
     tokenFor: (identity, overrides = {}) =>
       sign(privateKey, identity, overrides.issuer ?? issuer, overrides.audience ?? 'epochflow-api'),
     forgedToken: (identity) => sign(otherKey, identity, issuer, 'epochflow-api'),
+    mails,
     close: () => app.close(),
   };
 }

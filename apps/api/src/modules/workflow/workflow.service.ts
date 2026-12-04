@@ -21,6 +21,7 @@ import {
   type ValidationErrorBody,
 } from '@epochflow/shared';
 import { ForbiddenTransitionError, nextState } from '@epochflow/workflow';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -31,6 +32,11 @@ export interface TransitionCommand {
   /** Utilisateur, ou 'SYSTEM' pour les jobs (relances, échéances). */
   actor: AuthenticatedUser | 'SYSTEM';
   reason?: string;
+  /**
+   * Valide et prépare les données écrites avec le changement d'état (même transaction).
+   * Appelée APRÈS les contrôles de rôle, d'état et de séparation : 403 et 409 priment sur 400.
+   */
+  prepare?: (tx: Prisma.TransactionClient) => Promise<Prisma.DossierUpdateInput>;
 }
 
 /** Valide le motif selon l'événement ; renvoie le motif nettoyé ou lève une 400 par champ. */
@@ -110,8 +116,9 @@ export class WorkflowService {
       }
 
       const reason = validateReason(event, command.reason);
+      const data = command.prepare ? await command.prepare(tx) : {};
 
-      await tx.dossier.update({ where: { id: dossierId }, data: { state: to } });
+      await tx.dossier.update({ where: { id: dossierId }, data: { ...data, state: to } });
       await this.audit.record(tx, {
         dossierId,
         actorId: actor === 'SYSTEM' ? null : actor.id,

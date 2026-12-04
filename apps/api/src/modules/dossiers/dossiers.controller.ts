@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import {
   DossierEvent,
   Role,
@@ -66,6 +76,18 @@ export class DossiersController {
     if (typeof raw.event !== 'string' || !EVENTS.has(raw.event)) {
       throw validationError({ event: 'invalid' });
     }
-    return this.dossiers.transition(user, id, raw.event as DossierEvent, raw.reason);
+    return this.dossiers.transition(user, id, raw.event as DossierEvent, raw);
+  }
+
+  /** Prise en main guidée (élément 3) : `{ "done": true | false }`. Réservé au collaborateur. */
+  @Put(':id/onboarding/:step')
+  onboarding(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('step') step: string,
+    @Body() body: unknown,
+  ): Promise<DossierDetail> {
+    const done = body && typeof body === 'object' ? (body as { done?: unknown }).done : undefined;
+    return this.dossiers.setOnboarding(user, id, step, done);
   }
 }

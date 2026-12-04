@@ -57,18 +57,18 @@ enum ActorType {
 /// Personne connue de la plateforme (RH, IT, Manager, Collaborateur, Admin).
 /// L'authentification est déléguée à Keycloak : aucun mot de passe n'est stocké ici.
 model User {
-  id          String     @id @default(uuid()) @db.Uuid
+  id          String   @id @default(uuid()) @db.Uuid
   /// Identifiant OIDC (`sub`) Keycloak, renseigné à la première connexion.
-  externalId  String?    @unique
-  email       String     @unique
+  externalId  String?  @unique
+  email       String   @unique
   displayName String
   /// Pays (ISO 3166-1 alpha-2) : sert à choisir les paramètres pays (t+X, rétention...).
-  countryCode String     @db.Char(2)
+  countryCode String   @db.Char(2)
   /// Fuseau IANA (ex. Europe/Berlin) : relances envoyées en heures ouvrées locales.
   timezone    String
   roles       Role[]
-  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 
   dossiersCreated     Dossier[]         @relation("DossierCreatedBy")
   dossiersAsEmployee  Dossier[]         @relation("DossierCollaborator")
@@ -86,34 +86,44 @@ model Role {
 
 /// Dossier du cycle de vie d'un collaborateur, de la demande d'arrivée jusqu'à FIN.
 model Dossier {
-  id             String          @id @default(uuid()) @db.Uuid
+  id                    String               @id @default(uuid()) @db.Uuid
   /// Référence lisible affichée dans la timeline (ex. DOS-2026-0001).
-  reference      String          @unique
+  reference             String               @unique
   /// État courant : modifié UNIQUEMENT via le moteur XState (packages/workflow).
-  state          DossierState    @default(INITIALISE)
+  state                 DossierState         @default(INITIALISE)
   /// Pays du collaborateur : détermine le fuseau des échéances et la politique de rétention.
-  countryCode    String          @db.Char(2)
+  countryCode           String               @db.Char(2)
   /// Demande d'arrivée (F1). Données minimales : nom, poste, date d'arrivée, besoins matériels.
   /// Aucune adresse personnelle ni donnée RH sensible (minimisation RGPD).
-  collaboratorFirstName String   @db.VarChar(100)
-  collaboratorLastName  String   @db.VarChar(100)
-  jobTitle       String          @db.VarChar(120)
+  collaboratorFirstName String               @db.VarChar(100)
+  collaboratorLastName  String               @db.VarChar(100)
+  jobTitle              String               @db.VarChar(120)
   /// Premier jour du collaborateur (date calendaire, sans heure).
-  startDate      DateTime        @db.Date
+  startDate             DateTime             @db.Date
   /// Besoins en matériel exprimés par les RH (texte court, non sensible).
-  equipmentNeeds String          @db.VarChar(500)
-  createdById    String          @db.Uuid
-  createdBy      User            @relation("DossierCreatedBy", fields: [createdById], references: [id])
-  collaboratorId String?         @db.Uuid
-  collaborator   User?           @relation("DossierCollaborator", fields: [collaboratorId], references: [id])
-  managerId      String?         @db.Uuid
-  manager        User?           @relation("DossierManager", fields: [managerId], references: [id])
+  equipmentNeeds        String               @db.VarChar(500)
+  createdById           String               @db.Uuid
+  createdBy             User                 @relation("DossierCreatedBy", fields: [createdById], references: [id])
+  collaboratorId        String?              @db.Uuid
+  collaborator          User?                @relation("DossierCollaborator", fields: [collaboratorId], references: [id])
+  managerId             String?              @db.Uuid
+  manager               User?                @relation("DossierManager", fields: [managerId], references: [id])
   /// Rétention choisie par les RH lors de la notification de départ (null tant que ACTIF ou avant).
-  retentionPolicyId String?      @db.Uuid
-  retentionPolicy   RetentionPolicy? @relation(fields: [retentionPolicyId], references: [id])
-  transitions    TransitionAudit[]
-  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+  /// Élément 3 : adresse professionnelle du compte, saisie par l'IT à l'activation.
+  accountEmail          String?              @db.VarChar(254)
+  activatedAt           DateTime?            @db.Timestamptz(3)
+  /// Élément 4 : échéance de départ (date calendaire) et rétention choisies par les RH.
+  departureDate         DateTime?            @db.Date
+  retentionLevel        RetentionLevel?
+  /// Clôture confirmée par l'IT, et date de purge prévue (clôture + durée de rétention).
+  closedAt              DateTime?            @db.Timestamptz(3)
+  purgeAt               DateTime?            @db.Timestamptz(3)
+  onboarding            OnboardingProgress[]
+  retentionPolicyId     String?              @db.Uuid
+  retentionPolicy       RetentionPolicy?     @relation(fields: [retentionPolicyId], references: [id])
+  transitions           TransitionAudit[]
+  createdAt             DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime             @updatedAt @db.Timestamptz(3)
 
   @@index([state])
 }
@@ -157,4 +167,15 @@ model RetentionPolicy {
   updatedAt    DateTime       @updatedAt @db.Timestamptz(3)
 
   @@unique([countryCode, level])
+}
+
+/// Élément 3 : progression de la prise en main guidée (une ligne par étape terminée).
+model OnboardingProgress {
+  dossierId   String   @db.Uuid
+  dossier     Dossier  @relation(fields: [dossierId], references: [id], onDelete: Cascade)
+  /// Clé d'étape (packages/shared `OnboardingStep`).
+  step        String   @db.VarChar(40)
+  completedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([dossierId, step])
 }

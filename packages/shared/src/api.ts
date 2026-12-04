@@ -1,4 +1,6 @@
 import type { JourneyStep } from './journey.js';
+import type { OnboardingStep, ScheduledJob, SystemAuditEvent } from './lifecycle.js';
+import type { RetentionLevel } from './retention.js';
 import type { EventActor } from './permissions.js';
 import type { Role } from './roles.js';
 import type { DossierEvent, DossierState } from './states.js';
@@ -44,7 +46,7 @@ export const DOSSIER_CREATED_EVENT = 'DOSSIER_CREE' as const;
 
 export interface AuditEntry {
   id: string;
-  event: DossierEvent | typeof DOSSIER_CREATED_EVENT;
+  event: DossierEvent | typeof DOSSIER_CREATED_EVENT | SystemAuditEvent;
   fromState: DossierState;
   toState: DossierState;
   actorType: 'USER' | 'SYSTEM';
@@ -61,6 +63,28 @@ export interface DossierDetail extends DossierSummary {
   /** Motif de la dernière décision de refus ou de mise en attente, s'il y en a un. */
   lastReason: string | null;
   audit: AuditEntry[];
+  /** Adresse professionnelle du compte (renseignée par l'IT à l'activation). */
+  accountEmail: string | null;
+  /** Échéance de départ (AAAA-MM-JJ) et rétention choisies par les RH. */
+  departureDate: string | null;
+  retentionLevel: RetentionLevel | null;
+  /** Prise en main guidée : null tant que le compte n'est pas actif. */
+  onboarding: OnboardingItem[] | null;
+  /** L'utilisateur connecté peut cocher les étapes de prise en main (le collaborateur lui-même). */
+  canEditOnboarding: boolean;
+  /** Horizon : tâches programmées (rappel, échéance, purge). */
+  scheduled: ScheduledItem[];
+}
+
+export interface OnboardingItem {
+  step: OnboardingStep;
+  completedAt: string | null;
+}
+
+export interface ScheduledItem {
+  job: ScheduledJob;
+  /** Date prévue (ISO 8601, UTC). */
+  at: string;
 }
 
 export interface CreateDossierInput {
@@ -77,11 +101,23 @@ export interface CreateDossierInput {
 export interface TransitionInput {
   event: DossierEvent;
   reason?: string;
+  /** COMPTE_ACTIVE : adresse professionnelle du compte créé. */
+  accountEmail?: string;
+  /** DEPART_NOTIFIE : échéance future (AAAA-MM-JJ) et niveau de rétention. */
+  departureDate?: string;
+  retentionLevel?: RetentionLevel;
 }
 
 /** Codes d'erreur de validation, traduits côté front (clé i18n `errors.<code>`). */
 export type ValidationCode =
-  'required' | 'tooShort' | 'tooLong' | 'invalid' | 'pastDate' | 'unknownManager' | 'notAllowed';
+  | 'required'
+  | 'tooShort'
+  | 'tooLong'
+  | 'invalid'
+  | 'pastDate'
+  | 'notFuture'
+  | 'unknownManager'
+  | 'notAllowed';
 
 /** Corps d'une réponse 400 : un code par champ en erreur. */
 export interface ValidationErrorBody {

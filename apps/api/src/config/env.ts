@@ -22,6 +22,26 @@ export interface AppEnv {
   OIDC_JWKS_URI: string;
   OIDC_AUDIENCE: string;
   OIDC_ROLES_CLAIM: string;
+  /** E-mails (Nodemailer -> Mailpit en développement). */
+  SMTP_HOST: string;
+  SMTP_PORT: number;
+  MAIL_FROM: string;
+  /** Préfixe des clés Redis BullMQ (isole les tests du développement). */
+  QUEUE_PREFIX: string;
+  /** [HYPOTHÈSE] Rappel envoyé N jours avant l'échéance de départ (défaut 7). */
+  REMINDER_DAYS_BEFORE: number;
+  /** [HYPOTHÈSE] Durées de rétention après clôture, en jours (défauts 365 et 1825), à valider par le DPO. */
+  RETENTION_STANDARD_DAYS: number;
+  RETENTION_LONGUE_DAYS: number;
+}
+
+function positiveInt(raw: unknown, fallback: number, name: string): number {
+  if (raw === undefined || raw === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error(`${name} doit être un entier positif (reçu : ${String(raw)}).`);
+  }
+  return value;
 }
 
 function trimSlash(url: string): string {
@@ -56,5 +76,16 @@ export function validateEnv(raw: Record<string, unknown>): AppEnv {
     ),
     OIDC_AUDIENCE: String(raw.OIDC_AUDIENCE || 'epochflow-api'),
     OIDC_ROLES_CLAIM: String(raw.OIDC_ROLES_CLAIM || 'realm_access.roles'),
+    SMTP_HOST: String(raw.SMTP_HOST || 'localhost'),
+    SMTP_PORT: positiveInt(raw.SMTP_PORT, 1025, 'SMTP_PORT'),
+    MAIL_FROM: String(raw.MAIL_FROM || 'EpochFlow <no-reply@example.com>'),
+    QUEUE_PREFIX: String(raw.QUEUE_PREFIX || 'epochflow'),
+    REMINDER_DAYS_BEFORE: positiveInt(raw.REMINDER_DAYS_BEFORE, 7, 'REMINDER_DAYS_BEFORE'),
+    RETENTION_STANDARD_DAYS: positiveInt(
+      raw.RETENTION_STANDARD_DAYS,
+      365,
+      'RETENTION_STANDARD_DAYS',
+    ),
+    RETENTION_LONGUE_DAYS: positiveInt(raw.RETENTION_LONGUE_DAYS, 1825, 'RETENTION_LONGUE_DAYS'),
   };
 }
