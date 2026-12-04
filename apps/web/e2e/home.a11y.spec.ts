@@ -39,10 +39,18 @@ test.describe("Page d'accueil : accessibilité", () => {
   });
 
   test('clavier : changement de langue sans souris', async ({ page }) => {
-    await page.keyboard.press('Tab'); // lien d'évitement
-    await page.keyboard.press('Tab'); // Français
-    await page.keyboard.press('Tab'); // English
+    // Ordre de tabulation : lien d'évitement, logo (accueil), navigation, Français, English.
     const english = page.getByRole('button', { name: 'English' });
+    const order: string[] = [];
+    for (
+      let i = 0;
+      i < 8 && !(await english.evaluate((el) => el === document.activeElement));
+      i++
+    ) {
+      await page.keyboard.press('Tab');
+      order.push(await page.evaluate(() => document.activeElement?.textContent?.trim() ?? ''));
+    }
+    expect(order.slice(-2)).toEqual(['Français', 'English']);
     await expect(english).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(english).toHaveAttribute('aria-pressed', 'true');

@@ -4,9 +4,10 @@ import { DossierEvent, DossierState } from '@epochflow/shared';
 /**
  * Machine à états du dossier collaborateur.
  *
- * Fidèle à <machine_a_etats> du cadrage : 10 états, 12 transitions.
- * Les évolutions proposées (E1 à E6 : refus IT -> INITIALISE, ANNULE, boucle d'escalade...)
- * ne sont PAS incluses tant qu'elles ne sont pas demandées explicitement.
+ * Fidèle à <machine_a_etats> du cadrage : 9 états + FIN (point final technique), 12 transitions.
+ * Une seule évolution, validée le 2026-12-04 [HYPOTHÈSE] : le refus motivé de l'IT
+ * (VERIFICATION_MATERIEL --MATERIEL_REFUSE--> REFUSE, état final). Total : 11 états, 13 transitions.
+ * Les autres évolutions (annulation, boucle d'escalade...) ne sont PAS incluses.
  *
  * Les actions sont des emplacements nommés sans implémentation : l'API les fournira
  * plus tard via `dossierMachine.provide({ actions: { ... } })`.
@@ -49,6 +50,8 @@ export const dossierMachine = setup({
       on: {
         // [matériel disponible] (IT)
         [DossierEvent.MATERIEL_DISPONIBLE]: { target: DossierState.COMPTE_EN_CREATION },
+        // [HYPOTHÈSE] refus motivé (IT) : état final, visible du demandeur
+        [DossierEvent.MATERIEL_REFUSE]: { target: DossierState.REFUSE },
         // [matériel indisponible] / demande d'investissement (IT)
         [DossierEvent.MATERIEL_INDISPONIBLE]: {
           target: DossierState.EN_PAUSE,
@@ -118,6 +121,9 @@ export const dossierMachine = setup({
       },
     },
     [DossierState.FIN]: {
+      type: 'final',
+    },
+    [DossierState.REFUSE]: {
       type: 'final',
     },
   },

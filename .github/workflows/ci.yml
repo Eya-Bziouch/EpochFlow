@@ -43,6 +43,12 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      - name: Postgres et Redis (mêmes images et secrets factices que le développement)
+        # Les tests e2e de l'API (Jest + supertest) utilisent une vraie base, dans le schéma
+        # isolé `e2e` recréé par test/global-setup.ts. Keycloak n'est pas nécessaire : les jetons
+        # de test sont signés par une clé locale.
+        run: docker compose up -d --wait postgres redis
+
       - name: Navigateur Playwright
         run: pnpm --filter @epochflow/web exec playwright install --with-deps chromium
 

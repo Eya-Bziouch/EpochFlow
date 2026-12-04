@@ -1,5 +1,7 @@
 # Cycle de vie du collaborateur (prototype)
 
+> **Choix de conception :** voir [docs/CHOIX_DE_CONCEPTION.md](docs/CHOIX_DE_CONCEPTION.md) (une page). Conformité aux éléments attendus : [docs/CONFORMITE_ATTENDUS.md](docs/CONFORMITE_ATTENDUS.md).
+
 Monorepo du prototype qui synchronise RH, IT et managers, de la demande d'arrivée jusqu'à la clôture RGPD du compte.
 
 > **État : phase prototype, étape 1 (environnement).** Aucune fonctionnalité métier n'est implémentée.
@@ -90,7 +92,9 @@ Vérifiées sur le registre npm, Docker Hub, Quay et nodejs.org le 2026-12-04.
 - **Prisma 7.10.1 au lieu de 8.0.0-rc.** Le tag `latest` de `prisma` pointe vers une release candidate. On retient la dernière version stable.
 - **PostgreSQL 18.7 au lieu de 19.0.** La 19.0 vient de sortir. On choisit la dernière mineure de la 18 pour la stabilité.
 
-**Prévu mais pas encore installé** : Luxon, Socket.IO, Nodemailer, le client OIDC et la validation JWT. Ces paquets seront ajoutés avec la première fonctionnalité qui les utilise.
+**Ajoutés avec l'élément 1 (arrivée)** : `jose` (vérification des jetons OIDC par JWKS, API), `oidc-client-ts` (code d'autorisation + PKCE, SPA), `react-router`, `luxon` (dates et fuseaux), `lucide-react` (icônes), `@fontsource-variable/inter` et `@fontsource-variable/space-grotesk` (polices auto-hébergées, aucun CDN), `supertest` (tests e2e de l'API).
+
+**Ajouté avec les éléments 2 à 4** : `nodemailer` et `@types/nodemailer` (e-mails, vers Mailpit en développement). Le suivi en temps réel n'ajoute aucune dépendance : il interroge l'API périodiquement (voir [Choix de conception](docs/CHOIX_DE_CONCEPTION.md)).
 
 ## Installation pas à pas
 
@@ -109,20 +113,20 @@ pnpm install
 pnpm --filter @epochflow/web playwright:install
 
 # 5. Base de données : création des tables puis données fictives
-pnpm db:migrate              # première fois : donner un nom à la migration, ex. « init »
+pnpm db:migrate
 pnpm db:seed
 
 # 6. Lancer l'API, la SPA et la compilation des paquets en mode watch
 pnpm dev
 ```
 
-Vérification : `curl http://localhost:3000/health` doit renvoyer `200` avec
+Vérification : `curl http://localhost:5173/api/health` (ou `localhost:3000/health`) doit renvoyer `200` avec
 `{"status":"ok","checks":{"database":"up","redis":"up"},...}`.
 Si PostgreSQL ou Redis ne répond pas, la réponse est `503` et indique quelle dépendance est en panne.
 
 ## Lancer dans Codespaces
 
-Le dossier [.devcontainer/](.devcontainer/devcontainer.json) configure un environnement complet. Il contient Node 26, pnpm via corepack et Docker dans le conteneur, ce qui permet d'utiliser `docker-compose.yml` sans modification.
+Le dossier [.devcontainer/](.devcontainer/devcontainer.json) configure un environnement complet : Node 26, pnpm et Docker dans le conteneur. `docker-compose.yml` y est utilisé sans modification.
 
 **1. Créer le Codespace**
 
@@ -130,56 +134,73 @@ Sur GitHub : **Code → Codespaces → Create codespace on main**. La machine do
 
 **2. Ce qui se passe automatiquement**
 
-| Étape               | Script                         | Effet                                                                                                                                                                           |
-| ------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Création (une fois) | `.devcontainer/post-create.sh` | Active pnpm via corepack. Crée `.env` à partir de `.env.example` s'il est absent, avec des **secrets aléatoires**. Écrit les URLs Codespaces dans `.env`. Lance `pnpm install`. |
-| Chaque démarrage    | `.devcontainer/post-start.sh`  | Attend que Docker soit prêt, puis lance `docker compose up -d`.                                                                                                                 |
+| Étape               | Script                           | Effet                                                                                                                                                |
+| ------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Création (une fois) | `.devcontainer/post-create.sh`   | Utilise le pnpm de l'image (corepack seulement s'il manque). Lance `configure-env.sh`, `pnpm install`, puis installe Chromium pour Playwright.       |
+| Chaque démarrage    | `.devcontainer/post-start.sh`    | Attend Docker, relance `configure-env.sh` (répare un `.env` incomplet), puis `docker compose up -d`.                                                 |
+| Les deux            | `.devcontainer/configure-env.sh` | Crée `.env` s'il manque. Remplace chaque `change_me_*` par un secret aléatoire, **mot de passe admin Keycloak compris**. Écrit l'origine Codespaces. |
+
+Le script est idempotent. Il ne régénère pas le mot de passe PostgreSQL ni celui de l'admin Keycloak si leur volume existe déjà, car ces services conservent le mot de passe de leur première initialisation.
 
 **3. Lancer l'application**
 
 ```bash
-pnpm db:migrate            # première fois : nommer la migration, ex. « init »
+pnpm db:migrate
 pnpm db:seed
-pnpm --filter @epochflow/web exec playwright install --with-deps chromium   # avant pnpm test
 pnpm dev
 ```
 
-**4. URLs**
+**4. Origine unique : tout passe par le port 5173**
 
-L'onglet **Ports** de VS Code les affiche, chacune avec son libellé. Elles prennent la forme `https://<nom-du-codespace>-<port>.app.github.dev`.
+Le navigateur ne parle qu'à **une seule origine**, celle du port 5173. Vite y relaie les deux autres services :
 
-| Port       | Libellé           | Exposé                     |
-| ---------- | ----------------- | -------------------------- |
-| 5173       | Web (SPA React)   | oui                        |
-| 3000       | API (NestJS)      | oui                        |
-| 8080       | Keycloak          | oui                        |
-| 8025       | Mailpit (e-mails) | oui                        |
-| 5432, 6379 | PostgreSQL, Redis | **non**, jamais transférés |
+| Chemin public      | Relayé vers                                | Rôle                                               |
+| ------------------ | ------------------------------------------ | -------------------------------------------------- |
+| `<origine>/`       | Vite (SPA)                                 | Application                                        |
+| `<origine>/api/*`  | `http://localhost:3000/*` (préfixe retiré) | API NestJS                                         |
+| `<origine>/auth/*` | `http://localhost:8080/auth/*`             | Keycloak, servi sous `KC_HTTP_RELATIVE_PATH=/auth` |
 
-Les ports sont **privés** par défaut : seul le propriétaire du Codespace, connecté à GitHub, peut y accéder.
+Ce choix évite les ports publics et les appels entre origines (CORS, cookies tiers). Le relais est configuré dans [apps/web/vite.config.ts](apps/web/vite.config.ts), à l'identique pour `vite dev` et `vite preview`.
 
-**5. Keycloak et les URLs publiques**
+| Port       | Libellé           | Visibilité                                                           |
+| ---------- | ----------------- | -------------------------------------------------------------------- |
+| 5173       | Web (SPA React)   | **privé** (propriétaire du Codespace, connecté à GitHub)             |
+| 3000, 8080 | API, Keycloak     | **privés**, jamais utilisés par le navigateur, jamais rendus publics |
+| 8025       | Mailpit (e-mails) | privé                                                                |
+| 5432, 6379 | PostgreSQL, Redis | non transférés                                                       |
 
-Hors de `localhost`, trois réglages changent. Ils viennent de `.env` et prennent `localhost` comme valeur par défaut :
+**5. Variables concernées**
 
-| Variable                            | Rôle                                                                                  | Local                   | Codespaces                          |
-| ----------------------------------- | ------------------------------------------------------------------------------------- | ----------------------- | ----------------------------------- |
-| `WEB_ORIGIN`                        | CORS de l'API, redirect URIs (`<origine>/*`) et web origins du client `epochflow-web` | `http://localhost:5173` | `https://<nom>-5173.app.github.dev` |
-| `KEYCLOAK_PUBLIC_URL`               | Hostname Keycloak (`KC_HOSTNAME`), émetteur des jetons                                | `http://localhost:8080` | `https://<nom>-8080.app.github.dev` |
-| `VITE_API_URL`, `VITE_KEYCLOAK_URL` | URLs utilisées par le navigateur                                                      | `localhost`             | URLs publiques                      |
+Elles viennent de `.env`. Les valeurs par défaut visent `localhost` ; `configure-env.sh` écrit les valeurs Codespaces.
 
-Le realm n'est importé **qu'au premier démarrage** de Keycloak. Si vous modifiez `WEB_ORIGIN` ensuite, il faut réimporter le realm :
-`docker compose rm -sf keycloak && docker volume rm epochflow_keycloak-data && docker compose up -d keycloak`.
+| Variable              | Rôle                                                                                                                | Local                        | Codespaces                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ---------------------------------------- |
+| `WEB_ORIGIN`          | Origine unique. Redirect URIs (`<origine>/*`), web origins et post-logout du client `epochflow-web` ; CORS de l'API | `http://localhost:5173`      | `https://<nom>-5173.app.github.dev`      |
+| `KEYCLOAK_PUBLIC_URL` | Hostname Keycloak (`KC_HOSTNAME`), donc émetteur (`iss`) des jetons et URL de la console                            | `http://localhost:5173/auth` | `https://<nom>-5173.app.github.dev/auth` |
+| `VITE_KEYCLOAK_URL`   | URL Keycloak utilisée par la SPA (égale à `KEYCLOAK_PUBLIC_URL`)                                                    | `http://localhost:5173/auth` | `https://<nom>-5173.app.github.dev/auth` |
+| `VITE_API_URL`        | URL de l'API pour la SPA (chemin relatif, même origine)                                                             | `/api`                       | `/api`                                   |
+| `KEYCLOAK_URL`        | URL **interne** de Keycloak pour l'API (JWKS). Ne passe jamais par l'URL publique                                   | `http://localhost:8080/auth` | `http://localhost:8080/auth`             |
 
-**Vérification dans le Codespace**
+Avec `KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true`, Keycloak publie l'émetteur public tout en servant ses clés (JWKS) sur l'URL interne.
+
+**6. Réimporter le realm**
+
+Le realm n'est importé **qu'au premier démarrage** de Keycloak. Si `WEB_ORIGIN` change (nouveau Codespace, passage local ↔ Codespaces), réimportez-le. Cette commande n'efface que les données Keycloak, pas la base :
 
 ```bash
-docker compose ps                                  # 4 services ; postgres et redis « healthy »
-curl -s localhost:3000/health                      # {"status":"ok",...} une fois pnpm dev lancé
-grep -E '^(WEB_ORIGIN|KEYCLOAK_PUBLIC_URL)=' .env  # URLs en https://<nom>-<port>.app.github.dev
-curl -s localhost:8080/realms/epochflow/.well-known/openid-configuration | grep -o '"issuer":"[^"]*"'
-                                                   # l'émetteur doit être l'URL publique du port 8080
+docker compose rm -sf keycloak && docker volume rm epochflow_keycloak-data && docker compose up -d keycloak
 ```
+
+**Vérification**
+
+```bash
+docker compose ps                                         # 4 services ; postgres et redis « healthy »
+curl -s localhost:5173/api/health                         # {"status":"ok",...} (pnpm dev lancé)
+curl -s localhost:5173/auth/realms/epochflow/.well-known/openid-configuration | grep -o '"issuer":"[^"]*"'
+                                                          # émetteur = <origine 5173>/auth/realms/epochflow
+```
+
+Console Keycloak : `<origine>/auth/admin`, avec `KEYCLOAK_ADMIN_USER` et `KEYCLOAK_ADMIN_PASSWORD` de `.env`.
 
 ## Commandes
 
@@ -187,7 +208,7 @@ curl -s localhost:8080/realms/epochflow/.well-known/openid-configuration | grep 
 | ------------------ | ----------------------------------------------------------------------------------------- |
 | `pnpm dev`         | Compile `packages/*`, puis lance en parallèle les watchers, l'API (3000) et la SPA (5173) |
 | `pnpm build`       | Build de tous les paquets et applications                                                 |
-| `pnpm test`        | Jest (workflow, api) et Playwright + axe-core (web)                                       |
+| `pnpm test`        | Jest (workflow, api) et Playwright + axe-core (web). Prérequis : `docker compose up -d`   |
 | `pnpm test:unit`   | Jest seulement (sans navigateur)                                                          |
 | `pnpm lint`        | ESLint sur tout le monorepo (zéro avertissement toléré)                                   |
 | `pnpm typecheck`   | `tsc --noEmit` strict sur chaque paquet                                                   |
@@ -198,17 +219,18 @@ curl -s localhost:8080/realms/epochflow/.well-known/openid-configuration | grep 
 
 ## URLs locales
 
-| Service            | URL                                             |
-| ------------------ | ----------------------------------------------- |
-| Application (SPA)  | http://localhost:5173                           |
-| API                | http://localhost:3000 (santé : `/health`)       |
-| Keycloak (console) | http://localhost:8080/admin                     |
-| Keycloak (realm)   | http://localhost:8080/realms/epochflow          |
-| Mailpit (e-mails)  | http://localhost:8025 (SMTP : `localhost:1025`) |
-| PostgreSQL         | `localhost:5432`                                |
-| Redis              | `localhost:6379`                                |
+| Service             | URL                                               |
+| ------------------- | ------------------------------------------------- |
+| Application (SPA)   | http://localhost:5173                             |
+| API (via le relais) | http://localhost:5173/api (santé : `/api/health`) |
+| API (directe)       | http://localhost:3000 (santé : `/health`)         |
+| Keycloak (console)  | http://localhost:5173/auth/admin                  |
+| Keycloak (realm)    | http://localhost:5173/auth/realms/epochflow       |
+| Mailpit (e-mails)   | http://localhost:8025 (SMTP : `localhost:1025`)   |
+| PostgreSQL          | `localhost:5432`                                  |
+| Redis               | `localhost:6379`                                  |
 
-Tous les ports sont liés à `127.0.0.1`.
+Tous les ports sont liés à `127.0.0.1`. Le navigateur n'utilise que le port 5173 (voir [Origine unique](#lancer-dans-codespaces)).
 
 ## Comptes de démonstration
 
@@ -222,6 +244,48 @@ Les données sont **fictives** et les adresses utilisent le domaine réservé `e
 | `collaborateur.demo` | Lina Haddad     | COLLABORATEUR | ES / Europe/Madrid |
 | `admin.demo`         | Admin Démo      | ADMIN         | DE / Europe/Berlin |
 
+### Tests
+
+- **API (Jest + supertest)** : vraie base PostgreSQL, dans un schéma `e2e` recréé à chaque lancement (`apps/api/test/global-setup.ts`) ; la base de développement (`public`) n'est jamais touchée. Les jetons de test sont signés par une clé locale : Keycloak n'est pas nécessaire. Prérequis : `docker compose up -d postgres redis`.
+- **Interface (Playwright + axe-core)** : build de production servi sur le port 4173. La session OIDC est simulée et l'API est remplacée par une API factice en mémoire qui applique les mêmes règles (`apps/web/e2e/support/fake-api.ts`). Chaque écran est contrôlé par axe-core en français et en anglais.
+
+### Démonstration de l'arrivée (élément 1)
+
+1. Se connecter avec `rh.demo`, ouvrir **Nouvelle demande**, remplir le formulaire et l'envoyer : le dossier est créé au statut **Envoyée**.
+2. Se déconnecter, se connecter avec `it.demo`, ouvrir le dossier et cliquer **Prendre en charge la vérification** (statut **En cours**).
+3. Choisir une décision : **Accepté** (création du compte), **En attente** (statut **En pause**, motif facultatif) ou **Refusé** (statut **Refusée**, motif obligatoire, dossier clos).
+4. Depuis la pause, **Matériel reçu : reprendre le dossier** reprend le parcours sans perte de données.
+5. Chaque action apparaît dans le journal d'audit du dossier (qui, quoi, quand, motif).
+
+Les RH ne peuvent pas valider leur propre demande : l'action n'est pas proposée et l'API répond 403 (séparation des rôles).
+
+### Démonstration des éléments 2 à 4
+
+1. **Suivi en temps réel :** ouvrez **Mes demandes** avec `manager.demo` dans un onglet, et agissez sur le dossier avec `it.demo` dans une autre fenêtre (navigation privée). Le statut change sans rechargement, et le changement est annoncé au lecteur d'écran.
+2. **Activation :** après « Accepté », `it.demo` saisit l'adresse `collaborateur.demo@example.com` et confirme l'activation. Mailpit (http://localhost:8025) reçoit trois récapitulatifs, en français et en anglais, sans aucun mot de passe.
+3. **Prise en main :** `collaborateur.demo` ouvre son dossier depuis **Mes demandes** et coche ses étapes. La progression est enregistrée et reprise à la connexion suivante.
+4. **Départ :** `rh.demo` notifie le départ avec une échéance future et une rétention Standard ou Longue. Le bloc **Horizon** affiche le rappel et l'échéance programmés (jobs BullMQ). À l'échéance, l'IT confirme la clôture, et la purge est programmée selon la rétention choisie.
+
+| Variable                  | Défaut [HYPOTHÈSE] | Effet                                             |
+| ------------------------- | ------------------ | ------------------------------------------------- |
+| `REMINDER_DAYS_BEFORE`    | 7                  | Rappel à l'IT et au manager avant l'échéance      |
+| `RETENTION_STANDARD_DAYS` | 365                | Rétention Standard après clôture, puis purge      |
+| `RETENTION_LONGUE_DAYS`   | 1825               | Rétention Longue après clôture, puis purge        |
+| `VITE_POLL_INTERVAL_MS`   | 5000               | Intervalle d'actualisation du suivi en temps réel |
+
+### OIDC (Keycloak ou Entra ID)
+
+| Variable                                 | Rôle                                                                                 |
+| ---------------------------------------- | ------------------------------------------------------------------------------------ |
+| `OIDC_ISSUER`                            | Émetteur attendu (`iss`). Vide : `${KEYCLOAK_PUBLIC_URL}/realms/${KEYCLOAK_REALM}`   |
+| `OIDC_JWKS_URI`                          | Clés de signature, lues par l'URL interne. Vide : `${KEYCLOAK_URL}/realms/…/certs`   |
+| `OIDC_AUDIENCE`                          | Audience attendue (`aud`) : `epochflow-api` (mappeur d'audience du client SPA)       |
+| `OIDC_ROLES_CLAIM`                       | Chemin des rôles dans le jeton : `realm_access.roles` (Keycloak), `roles` (Entra ID) |
+| `VITE_OIDC_AUTHORITY`                    | Autorité côté SPA. Vide : `${VITE_KEYCLOAK_URL}/realms/${VITE_KEYCLOAK_REALM}`       |
+| `VITE_OIDC_CLIENT_ID`, `VITE_OIDC_SCOPE` | Client public de la SPA et portées demandées                                         |
+
+Passer à Entra ID ne demande aucun changement de code : seules ces variables changent.
+
 ## Conventions
 
 - **Source unique.** Les rôles, états et statuts sont définis dans `packages/shared`. Les énumérations Prisma les recopient (le schéma ne peut pas importer du TypeScript), et le test `apps/api/test/enums-sync.spec.ts` échoue à la moindre divergence.
@@ -234,7 +298,7 @@ Les données sont **fictives** et les adresses utilisent le domaine réservé `e
 
 ## Points d'attention
 
-- **Machine à états.** Elle reproduit fidèlement le cadrage. Les évolutions E1 à E6 n'y sont **pas** : refus IT vers INITIALISE, état ANNULE, boucle d'escalade, alerte de pause, libellé « RH » seul. Elles seront ajoutées quand une tâche le demandera.
-- **Realm Keycloak.** Les valeurs du realm sont injectées par des placeholders `${VAR}` (mot de passe démo, origine web). Le realm n'est importé que s'il n'existe pas encore. Pour le réimporter : `docker compose down -v`, ce qui **efface aussi la base**.
+- **Machine à états.** Elle reproduit le cadrage, plus un état final `REFUSE` (refus de l'IT, motif obligatoire, statut « Refusée ») ajouté pour l'élément 1 [HYPOTHÈSE validée]. Les évolutions E2 à E6 n'y sont **pas** : état ANNULE, boucle d'escalade, alerte de pause, libellé « RH » seul.
+- **Realm Keycloak.** Les valeurs du realm sont injectées par des placeholders `${VAR:défaut}` (nom du realm, mot de passe démo, origine web), résolus à l'import. Le realm n'est importé que s'il n'existe pas encore : voir [Réimporter le realm](#lancer-dans-codespaces), qui conserve la base.
 - **Jest en mode ESM.** Il est lancé avec `node --experimental-vm-modules` et affiche un avertissement « ExperimentalWarning ». Cet avertissement est attendu.
 - **Hébergement cible : un VPS dans l'UE (RGPD).** La configuration Docker ci-dessus sert au développement uniquement : Keycloak tourne en `start-dev`, sur HTTP, avec une base H2.

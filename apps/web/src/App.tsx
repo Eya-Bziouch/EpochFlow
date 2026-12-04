@@ -1,42 +1,75 @@
-import { useTranslation } from 'react-i18next';
-import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { lazy, Suspense, type ReactNode } from 'react';
+import { Route, Routes } from 'react-router';
+import { Role } from '@epochflow/shared';
+import { RequireAuth } from '@/auth/RequireAuth';
+import { AppShell } from '@/components/AppShell';
+import { Loading } from '@/components/States';
+import { CallbackPage } from '@/pages/CallbackPage';
 import { HomePage } from '@/pages/HomePage';
+import { NotFoundPage } from '@/pages/NotFoundPage';
+import { CALLBACK_PATH } from '@/config';
 
-/**
- * Gabarit accessible : lien d'évitement, puis repères banner / main / contentinfo.
- * Le <main> reçoit le focus via le lien d'évitement (tabIndex -1, sans anneau visible).
- */
-export function App() {
-  const { t } = useTranslation();
+// Écrans connectés chargés à la demande : la page d'accueil reste légère.
+const DossiersPage = lazy(() =>
+  import('@/pages/DossiersPage').then((m) => ({ default: m.DossiersPage })),
+);
+const NewDossierPage = lazy(() =>
+  import('@/pages/NewDossierPage').then((m) => ({ default: m.NewDossierPage })),
+);
+const DossierPage = lazy(() =>
+  import('@/pages/DossierPage').then((m) => ({ default: m.DossierPage })),
+);
 
+function Protected({ roles, children }: { roles: Role[]; children: ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
-      >
-        {t('skipLink')}
-      </a>
+    <RequireAuth roles={roles}>
+      <Suspense fallback={<Loading />}>{children}</Suspense>
+    </RequireAuth>
+  );
+}
 
-      <header className="border-b">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
-          <p className="font-semibold">
-            {t('app.name')}{' '}
-            <span className="font-normal text-muted-foreground">· {t('app.tagline')}</span>
-          </p>
-          <LanguageSwitcher />
-        </div>
-      </header>
+const DOSSIER_ROLES = [Role.RH, Role.IT, Role.MANAGER, Role.COLLABORATEUR];
 
-      <main id="main" tabIndex={-1} className="flex-1 px-4 py-10 focus:outline-none">
-        <HomePage />
-      </main>
-
-      <footer className="border-t">
-        <p className="mx-auto max-w-5xl px-4 py-4 text-sm text-muted-foreground">
-          {t('footer.data')}
-        </p>
-      </footer>
-    </div>
+export function App() {
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<HomePage />} />
+        <Route path={CALLBACK_PATH} element={<CallbackPage />} />
+        <Route
+          path="dossiers"
+          element={
+            <Protected roles={[Role.RH, Role.IT]}>
+              <DossiersPage />
+            </Protected>
+          }
+        />
+        <Route
+          path="mes-demandes"
+          element={
+            <Protected roles={DOSSIER_ROLES}>
+              <DossiersPage mine />
+            </Protected>
+          }
+        />
+        <Route
+          path="dossiers/nouveau"
+          element={
+            <Protected roles={[Role.RH]}>
+              <NewDossierPage />
+            </Protected>
+          }
+        />
+        <Route
+          path="dossiers/:id"
+          element={
+            <Protected roles={DOSSIER_ROLES}>
+              <DossierPage />
+            </Protected>
+          }
+        />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
   );
 }

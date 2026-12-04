@@ -2,6 +2,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { Public } from '../auth/decorators.js';
 import { NOTIFICATIONS_QUEUE } from '../notifications/notifications.constants.js';
 
 type CheckStatus = 'up' | 'down';
@@ -30,6 +31,7 @@ async function probe(check: () => Promise<unknown>): Promise<CheckStatus> {
   }
 }
 
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(
