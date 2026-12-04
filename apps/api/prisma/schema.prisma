@@ -39,6 +39,7 @@ enum DossierState {
   RELANCES_ALERTES
   COMPTE_CLOTURE
   FIN
+  REFUSE
 }
 
 /// Niveaux de rétention RGPD. Miroir de packages/shared `RetentionLevel`.
@@ -92,6 +93,15 @@ model Dossier {
   state          DossierState    @default(INITIALISE)
   /// Pays du collaborateur : détermine le fuseau des échéances et la politique de rétention.
   countryCode    String          @db.Char(2)
+  /// Demande d'arrivée (F1). Données minimales : nom, poste, date d'arrivée, besoins matériels.
+  /// Aucune adresse personnelle ni donnée RH sensible (minimisation RGPD).
+  collaboratorFirstName String   @db.VarChar(100)
+  collaboratorLastName  String   @db.VarChar(100)
+  jobTitle       String          @db.VarChar(120)
+  /// Premier jour du collaborateur (date calendaire, sans heure).
+  startDate      DateTime        @db.Date
+  /// Besoins en matériel exprimés par les RH (texte court, non sensible).
+  equipmentNeeds String          @db.VarChar(500)
   createdById    String          @db.Uuid
   createdBy      User            @relation("DossierCreatedBy", fields: [createdById], references: [id])
   collaboratorId String?         @db.Uuid
