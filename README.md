@@ -90,7 +90,9 @@ Vérifiées sur le registre npm, Docker Hub, Quay et nodejs.org le 2026-12-04.
 - **Prisma 7.10.1 au lieu de 8.0.0-rc.** Le tag `latest` de `prisma` pointe vers une release candidate. On retient la dernière version stable.
 - **PostgreSQL 18.7 au lieu de 19.0.** La 19.0 vient de sortir. On choisit la dernière mineure de la 18 pour la stabilité.
 
-**Prévu mais pas encore installé** : Luxon, Socket.IO, Nodemailer, le client OIDC et la validation JWT. Ces paquets seront ajoutés avec la première fonctionnalité qui les utilise.
+**Ajoutés avec l'élément 1 (arrivée)** : `jose` (vérification des jetons OIDC par JWKS, API), `oidc-client-ts` (code d'autorisation + PKCE, SPA), `react-router`, `luxon` (dates et fuseaux), `lucide-react` (icônes), `@fontsource-variable/inter` et `@fontsource-variable/space-grotesk` (polices auto-hébergées, aucun CDN), `supertest` (tests e2e de l'API).
+
+**Prévu mais pas encore installé** : Socket.IO (suivi en temps réel) et Nodemailer (e-mails). Ils seront ajoutés avec l'élément qui les utilise.
 
 ## Installation pas à pas
 
@@ -204,7 +206,7 @@ Console Keycloak : `<origine>/auth/admin`, avec `KEYCLOAK_ADMIN_USER` et `KEYCLO
 | ------------------ | ----------------------------------------------------------------------------------------- |
 | `pnpm dev`         | Compile `packages/*`, puis lance en parallèle les watchers, l'API (3000) et la SPA (5173) |
 | `pnpm build`       | Build de tous les paquets et applications                                                 |
-| `pnpm test`        | Jest (workflow, api) et Playwright + axe-core (web)                                       |
+| `pnpm test`        | Jest (workflow, api) et Playwright + axe-core (web). Prérequis : `docker compose up -d`   |
 | `pnpm test:unit`   | Jest seulement (sans navigateur)                                                          |
 | `pnpm lint`        | ESLint sur tout le monorepo (zéro avertissement toléré)                                   |
 | `pnpm typecheck`   | `tsc --noEmit` strict sur chaque paquet                                                   |
@@ -240,6 +242,34 @@ Les données sont **fictives** et les adresses utilisent le domaine réservé `e
 | `collaborateur.demo` | Lina Haddad     | COLLABORATEUR | ES / Europe/Madrid |
 | `admin.demo`         | Admin Démo      | ADMIN         | DE / Europe/Berlin |
 
+### Tests
+
+- **API (Jest + supertest)** : vraie base PostgreSQL, dans un schéma `e2e` recréé à chaque lancement (`apps/api/test/global-setup.ts`) ; la base de développement (`public`) n'est jamais touchée. Les jetons de test sont signés par une clé locale : Keycloak n'est pas nécessaire. Prérequis : `docker compose up -d postgres redis`.
+- **Interface (Playwright + axe-core)** : build de production servi sur le port 4173. La session OIDC est simulée et l'API est remplacée par une API factice en mémoire qui applique les mêmes règles (`apps/web/e2e/support/fake-api.ts`). Chaque écran est contrôlé par axe-core en français et en anglais.
+
+### Démonstration de l'arrivée (élément 1)
+
+1. Se connecter avec `rh.demo`, ouvrir **Nouvelle demande**, remplir le formulaire et l'envoyer : le dossier est créé au statut **Envoyée**.
+2. Se déconnecter, se connecter avec `it.demo`, ouvrir le dossier et cliquer **Prendre en charge la vérification** (statut **En cours**).
+3. Choisir une décision : **Accepté** (création du compte), **En attente** (statut **En pause**, motif facultatif) ou **Refusé** (statut **Refusée**, motif obligatoire, dossier clos).
+4. Depuis la pause, **Matériel reçu : reprendre le dossier** reprend le parcours sans perte de données.
+5. Chaque action apparaît dans le journal d'audit du dossier (qui, quoi, quand, motif).
+
+Les RH ne peuvent pas valider leur propre demande : l'action n'est pas proposée et l'API répond 403 (séparation des rôles).
+
+### OIDC (Keycloak ou Entra ID)
+
+| Variable                                 | Rôle                                                                                 |
+| ---------------------------------------- | ------------------------------------------------------------------------------------ |
+| `OIDC_ISSUER`                            | Émetteur attendu (`iss`). Vide : `${KEYCLOAK_PUBLIC_URL}/realms/${KEYCLOAK_REALM}`   |
+| `OIDC_JWKS_URI`                          | Clés de signature, lues par l'URL interne. Vide : `${KEYCLOAK_URL}/realms/…/certs`   |
+| `OIDC_AUDIENCE`                          | Audience attendue (`aud`) : `epochflow-api` (mappeur d'audience du client SPA)       |
+| `OIDC_ROLES_CLAIM`                       | Chemin des rôles dans le jeton : `realm_access.roles` (Keycloak), `roles` (Entra ID) |
+| `VITE_OIDC_AUTHORITY`                    | Autorité côté SPA. Vide : `${VITE_KEYCLOAK_URL}/realms/${VITE_KEYCLOAK_REALM}`       |
+| `VITE_OIDC_CLIENT_ID`, `VITE_OIDC_SCOPE` | Client public de la SPA et portées demandées                                         |
+
+Passer à Entra ID ne demande aucun changement de code : seules ces variables changent.
+
 ## Conventions
 
 - **Source unique.** Les rôles, états et statuts sont définis dans `packages/shared`. Les énumérations Prisma les recopient (le schéma ne peut pas importer du TypeScript), et le test `apps/api/test/enums-sync.spec.ts` échoue à la moindre divergence.
@@ -252,7 +282,7 @@ Les données sont **fictives** et les adresses utilisent le domaine réservé `e
 
 ## Points d'attention
 
-- **Machine à états.** Elle reproduit fidèlement le cadrage. Les évolutions E1 à E6 n'y sont **pas** : refus IT vers INITIALISE, état ANNULE, boucle d'escalade, alerte de pause, libellé « RH » seul. Elles seront ajoutées quand une tâche le demandera.
+- **Machine à états.** Elle reproduit le cadrage, plus un état final `REFUSE` (refus de l'IT, motif obligatoire, statut « Refusée ») ajouté pour l'élément 1 [HYPOTHÈSE validée]. Les évolutions E2 à E6 n'y sont **pas** : état ANNULE, boucle d'escalade, alerte de pause, libellé « RH » seul.
 - **Realm Keycloak.** Les valeurs du realm sont injectées par des placeholders `${VAR:défaut}` (nom du realm, mot de passe démo, origine web), résolus à l'import. Le realm n'est importé que s'il n'existe pas encore : voir [Réimporter le realm](#lancer-dans-codespaces), qui conserve la base.
 - **Jest en mode ESM.** Il est lancé avec `node --experimental-vm-modules` et affiche un avertissement « ExperimentalWarning ». Cet avertissement est attendu.
 - **Hébergement cible : un VPS dans l'UE (RGPD).** La configuration Docker ci-dessus sert au développement uniquement : Keycloak tourne en `start-dev`, sur HTTP, avec une base H2.

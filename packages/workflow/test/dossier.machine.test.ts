@@ -56,7 +56,7 @@ describe('dossierMachine : conformité au cadrage', () => {
 
   it('REFUSE est un état final sans transition sortante (aucune reprise possible)', () => {
     expect(allowedEvents(S.REFUSE)).toEqual([]);
-    expect(dossierMachine.states[S.REFUSE].type).toBe('final');
+    expect(dossierMachine.states[S.REFUSE]?.type).toBe('final');
   });
 
   it("le refus n'est possible que pendant la vérification du matériel", () => {
