@@ -1,5 +1,7 @@
 # Cycle de vie du collaborateur (prototype)
 
+> **Choix de conception :** voir [docs/CHOIX_DE_CONCEPTION.md](docs/CHOIX_DE_CONCEPTION.md) (une page). Conformité aux éléments attendus : [docs/CONFORMITE_ATTENDUS.md](docs/CONFORMITE_ATTENDUS.md).
+
 Monorepo du prototype qui synchronise RH, IT et managers, de la demande d'arrivée jusqu'à la clôture RGPD du compte.
 
 > **État : phase prototype, étape 1 (environnement).** Aucune fonctionnalité métier n'est implémentée.
@@ -92,7 +94,7 @@ Vérifiées sur le registre npm, Docker Hub, Quay et nodejs.org le 2026-12-04.
 
 **Ajoutés avec l'élément 1 (arrivée)** : `jose` (vérification des jetons OIDC par JWKS, API), `oidc-client-ts` (code d'autorisation + PKCE, SPA), `react-router`, `luxon` (dates et fuseaux), `lucide-react` (icônes), `@fontsource-variable/inter` et `@fontsource-variable/space-grotesk` (polices auto-hébergées, aucun CDN), `supertest` (tests e2e de l'API).
 
-**Prévu mais pas encore installé** : Socket.IO (suivi en temps réel) et Nodemailer (e-mails). Ils seront ajoutés avec l'élément qui les utilise.
+**Ajouté avec les éléments 2 à 4** : `nodemailer` et `@types/nodemailer` (e-mails, vers Mailpit en développement). Le suivi en temps réel n'ajoute aucune dépendance : il interroge l'API périodiquement (voir [Choix de conception](docs/CHOIX_DE_CONCEPTION.md)).
 
 ## Installation pas à pas
 
@@ -256,6 +258,20 @@ Les données sont **fictives** et les adresses utilisent le domaine réservé `e
 5. Chaque action apparaît dans le journal d'audit du dossier (qui, quoi, quand, motif).
 
 Les RH ne peuvent pas valider leur propre demande : l'action n'est pas proposée et l'API répond 403 (séparation des rôles).
+
+### Démonstration des éléments 2 à 4
+
+1. **Suivi en temps réel :** ouvrez **Mes demandes** avec `manager.demo` dans un onglet, et agissez sur le dossier avec `it.demo` dans une autre fenêtre (navigation privée). Le statut change sans rechargement, et le changement est annoncé au lecteur d'écran.
+2. **Activation :** après « Accepté », `it.demo` saisit l'adresse `collaborateur.demo@example.com` et confirme l'activation. Mailpit (http://localhost:8025) reçoit trois récapitulatifs, en français et en anglais, sans aucun mot de passe.
+3. **Prise en main :** `collaborateur.demo` ouvre son dossier depuis **Mes demandes** et coche ses étapes. La progression est enregistrée et reprise à la connexion suivante.
+4. **Départ :** `rh.demo` notifie le départ avec une échéance future et une rétention Standard ou Longue. Le bloc **Horizon** affiche le rappel et l'échéance programmés (jobs BullMQ). À l'échéance, l'IT confirme la clôture, et la purge est programmée selon la rétention choisie.
+
+| Variable                  | Défaut [HYPOTHÈSE] | Effet                                             |
+| ------------------------- | ------------------ | ------------------------------------------------- |
+| `REMINDER_DAYS_BEFORE`    | 7                  | Rappel à l'IT et au manager avant l'échéance      |
+| `RETENTION_STANDARD_DAYS` | 365                | Rétention Standard après clôture, puis purge      |
+| `RETENTION_LONGUE_DAYS`   | 1825               | Rétention Longue après clôture, puis purge        |
+| `VITE_POLL_INTERVAL_MS`   | 5000               | Intervalle d'actualisation du suivi en temps réel |
 
 ### OIDC (Keycloak ou Entra ID)
 
