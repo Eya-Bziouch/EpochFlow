@@ -37,6 +37,39 @@ test.describe('Connexion', () => {
     expect(url.searchParams.get('redirect_uri')).toBe('http://localhost:4173/connexion/retour');
   });
 
+  test('retour de connexion rechargé avec une session : on continue vers « Mes demandes »', async ({
+    page,
+  }) => {
+    await signIn(page, 'manager');
+    await page.goto('/connexion/retour');
+    await expect(page).toHaveURL(/\/mes-demandes$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Mes demandes' })).toBeVisible();
+  });
+
+  test('retour de connexion rechargé sans session : la connexion est relancée', async ({
+    page,
+  }) => {
+    await page.route('**/auth/realms/epochflow/.well-known/openid-configuration', (route) =>
+      route.fulfill({
+        json: {
+          issuer: TEST_AUTHORITY,
+          authorization_endpoint: `${TEST_AUTHORITY}/protocol/openid-connect/auth`,
+          token_endpoint: `${TEST_AUTHORITY}/protocol/openid-connect/token`,
+          jwks_uri: `${TEST_AUTHORITY}/protocol/openid-connect/certs`,
+        },
+      }),
+    );
+    await page.route(`${TEST_AUTHORITY}/protocol/openid-connect/auth**`, (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<title>IdP</title>' }),
+    );
+    const authorize = page.waitForRequest((r) =>
+      r.url().startsWith(`${TEST_AUTHORITY}/protocol/openid-connect/auth`),
+    );
+    await page.goto('/connexion/retour');
+    expect(new URL((await authorize).url()).searchParams.get('code_challenge_method')).toBe('S256');
+    await expect(page.getByText('La connexion n’a pas abouti')).toHaveCount(0);
+  });
+
   test('menu selon le rôle : « Nouvelle demande » pour les RH seulement', async ({ page }) => {
     await signIn(page, 'rh');
     await page.goto('/dossiers');

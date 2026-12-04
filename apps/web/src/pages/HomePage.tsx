@@ -31,7 +31,7 @@ export function HomePage() {
         ) : (
           state.status !== 'loading' &&
           state.status !== 'signingOut' && (
-            <Button size="lg" type="button" onClick={() => void login('/dossiers')}>
+            <Button size="lg" type="button" onClick={() => void login('/mes-demandes')}>
               {t('auth.loginLong')}
             </Button>
           )
