@@ -57,12 +57,15 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?définir KEYCLOAK_ADMIN_USER dans .env}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?définir KEYCLOAK_ADMIN_PASSWORD dans .env}
       KC_HEALTH_ENABLED: 'true'
-      # URL publique de Keycloak (émetteur des jetons, liens de la page de connexion).
-      # Local : http://localhost:8080 ; Codespaces : https://<codespace>-8080.app.github.dev.
-      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
-      # Les appels serveur à serveur (API -> Keycloak) peuvent passer par l'URL interne.
+      # Origine unique : Keycloak est servi sous /auth et le navigateur l'atteint via le relais
+      # Vite du port 5173 (<origine>/auth). Le port 8080 reste privé.
+      KC_HTTP_RELATIVE_PATH: /auth
+      # URL publique de Keycloak (émetteur des jetons, page de connexion, console d'administration).
+      # Local : http://localhost:5173/auth ; Codespaces : https://<codespace>-5173.app.github.dev/auth.
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:5173/auth}
+      # Les appels serveur à serveur (API -> JWKS) passent par l'URL interne http://localhost:8080/auth.
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: 'true'
-      # Codespaces termine le TLS en amont et transmet X-Forwarded-* (sans effet en local).
+      # Le relais Vite (et Codespaces en amont) transmettent X-Forwarded-*.
       KC_PROXY_HEADERS: xforwarded
       KC_HTTP_ENABLED: 'true'
       # Lus par infra/keycloak/realm-export.json (placeholders ${...}).
