@@ -11,6 +11,7 @@ Monorepo du prototype qui synchronise RH, IT et managers, de la demande d'arriv�
 - [Prérequis](#prérequis)
 - [Versions retenues](#versions-retenues)
 - [Installation pas à pas](#installation-pas-à-pas)
+- [Lancer dans Codespaces](#lancer-dans-codespaces)
 - [Commandes](#commandes)
 - [URLs locales](#urls-locales)
 - [Comptes de démonstration](#comptes-de-démonstration)
@@ -118,6 +119,67 @@ pnpm dev
 Vérification : `curl http://localhost:3000/health` doit renvoyer `200` avec
 `{"status":"ok","checks":{"database":"up","redis":"up"},...}`.
 Si PostgreSQL ou Redis ne répond pas, la réponse est `503` et indique quelle dépendance est en panne.
+
+## Lancer dans Codespaces
+
+Le dossier [.devcontainer/](.devcontainer/devcontainer.json) configure un environnement complet. Il contient Node 26, pnpm via corepack et Docker dans le conteneur, ce qui permet d'utiliser `docker-compose.yml` sans modification.
+
+**1. Créer le Codespace**
+
+Sur GitHub : **Code → Codespaces → Create codespace on main**. La machine doit avoir au minimum **4 CPU et 8 Go de RAM**, car Keycloak est gourmand. Une machine plus petite est refusée.
+
+**2. Ce qui se passe automatiquement**
+
+| Étape               | Script                         | Effet                                                                                                                                                                           |
+| ------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Création (une fois) | `.devcontainer/post-create.sh` | Active pnpm via corepack. Crée `.env` à partir de `.env.example` s'il est absent, avec des **secrets aléatoires**. Écrit les URLs Codespaces dans `.env`. Lance `pnpm install`. |
+| Chaque démarrage    | `.devcontainer/post-start.sh`  | Attend que Docker soit prêt, puis lance `docker compose up -d`.                                                                                                                 |
+
+**3. Lancer l'application**
+
+```bash
+pnpm db:migrate            # première fois : nommer la migration, ex. « init »
+pnpm db:seed
+pnpm --filter @epochflow/web exec playwright install --with-deps chromium   # avant pnpm test
+pnpm dev
+```
+
+**4. URLs**
+
+L'onglet **Ports** de VS Code les affiche, chacune avec son libellé. Elles prennent la forme `https://<nom-du-codespace>-<port>.app.github.dev`.
+
+| Port       | Libellé           | Exposé                     |
+| ---------- | ----------------- | -------------------------- |
+| 5173       | Web (SPA React)   | oui                        |
+| 3000       | API (NestJS)      | oui                        |
+| 8080       | Keycloak          | oui                        |
+| 8025       | Mailpit (e-mails) | oui                        |
+| 5432, 6379 | PostgreSQL, Redis | **non**, jamais transférés |
+
+Les ports sont **privés** par défaut : seul le propriétaire du Codespace, connecté à GitHub, peut y accéder.
+
+**5. Keycloak et les URLs publiques**
+
+Hors de `localhost`, trois réglages changent. Ils viennent de `.env` et prennent `localhost` comme valeur par défaut :
+
+| Variable                            | Rôle                                                                                  | Local                   | Codespaces                          |
+| ----------------------------------- | ------------------------------------------------------------------------------------- | ----------------------- | ----------------------------------- |
+| `WEB_ORIGIN`                        | CORS de l'API, redirect URIs (`<origine>/*`) et web origins du client `epochflow-web` | `http://localhost:5173` | `https://<nom>-5173.app.github.dev` |
+| `KEYCLOAK_PUBLIC_URL`               | Hostname Keycloak (`KC_HOSTNAME`), émetteur des jetons                                | `http://localhost:8080` | `https://<nom>-8080.app.github.dev` |
+| `VITE_API_URL`, `VITE_KEYCLOAK_URL` | URLs utilisées par le navigateur                                                      | `localhost`             | URLs publiques                      |
+
+Le realm n'est importé **qu'au premier démarrage** de Keycloak. Si vous modifiez `WEB_ORIGIN` ensuite, il faut réimporter le realm :
+`docker compose rm -sf keycloak && docker volume rm epochflow_keycloak-data && docker compose up -d keycloak`.
+
+**Vérification dans le Codespace**
+
+```bash
+docker compose ps                                  # 4 services ; postgres et redis « healthy »
+curl -s localhost:3000/health                      # {"status":"ok",...} une fois pnpm dev lancé
+grep -E '^(WEB_ORIGIN|KEYCLOAK_PUBLIC_URL)=' .env  # URLs en https://<nom>-<port>.app.github.dev
+curl -s localhost:8080/realms/epochflow/.well-known/openid-configuration | grep -o '"issuer":"[^"]*"'
+                                                   # l'émetteur doit être l'URL publique du port 8080
+```
 
 ## Commandes
 
