@@ -63,8 +63,10 @@ services:
       # URL publique de Keycloak (émetteur des jetons, page de connexion, console d'administration).
       # Local : http://localhost:5173/auth ; Codespaces : https://<codespace>-5173.app.github.dev/auth.
       KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:5173/auth}
-      # Les appels serveur à serveur (API -> JWKS) passent par l'URL interne http://localhost:8080/auth.
-      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: 'true'
+      # Toutes les URL publiées (authorize, token, logout...) utilisent ce hostname public.
+      # PAS de KC_HOSTNAME_BACKCHANNEL_DYNAMIC : il déduirait l'endpoint token de l'hôte relayé
+      # (localhost:5173), injoignable depuis le navigateur. L'API lit les clés (JWKS) directement
+      # sur l'URL interne http://localhost:8080/auth, ce qui ne dépend pas du hostname publié.
       # Le relais Vite (et Codespaces en amont) transmettent X-Forwarded-*.
       KC_PROXY_HEADERS: xforwarded
       KC_HTTP_ENABLED: 'true'
